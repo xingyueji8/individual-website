@@ -348,6 +348,7 @@ assert.equal(articleNode("section-kind").value, "content");
 assert.deepEqual(studio.alerts, []);
 
 const portfolio = domContext(await readFile("dist/public/index.html", "utf8"));
+portfolio.context.androidApp = false;
 portfolio.context.state = { data: {
   sections, subsections, content: [], media: [{ id: "photo-a", section_id: "photos", subsection_id: "photo-child", caption: "Photo A", note: "A note", previewUrl: "/media/photo-a?mosaic=1", locked: true }],
   assets: [{ id: "asset-a", section_id: "files", folder_id: null, status: "ready", kind: "video" }],

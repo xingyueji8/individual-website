@@ -116,12 +116,18 @@ export async function registerUser(request, env, ctx) {
   ]);
 }
 
-export async function loginUser(request, env) {
+export async function loginUser(request, env, { app = false } = {}) {
   await consumeRateLimit(env, await clientRateKey(request, "user-login"), 10, 15 * 60);
   const input = await readJson(request);
-  // 与游客入口共用同一个可见验证组件；已配置 Turnstile 时登录也必须验证。
-  await verifyGuestTurnstile(request, env, input.turnstileToken);
+  if (!input || typeof input.username !== "string" || typeof input.password !== "string"
+      || input.username.length > 128 || input.password.length > 128) {
+    throw new HttpError(400, "请输入有效的用户名和密码");
+  }
+  if (!app) await verifyGuestTurnstile(request, env, input.turnstileToken);
   const username = normalizeUsername(input.username);
+  if (app && username) {
+    await consumeRateLimit(env, `app-login-account:${await sha256(username)}`, 10, 15 * 60);
+  }
   const user = username
     ? await env.DB.prepare("SELECT * FROM users WHERE username_normalized = ?").bind(username).first()
     : null;
@@ -136,7 +142,9 @@ export async function loginUser(request, env) {
   }
 
   const timestamp = nowIso();
-  const session = await createUserSession(request, env, user.id, input.remember === true);
+  const session = await createUserSession(request, env, user.id, input.remember === true, {
+    passwordHash: user.password_hash,
+  });
   await env.DB.prepare("UPDATE users SET last_login_at = ?, last_seen_at = ?, updated_at = ? WHERE id = ?")
     .bind(timestamp, timestamp, timestamp, user.id).run();
   user.last_login_at = timestamp;

@@ -75,13 +75,14 @@
       const notice = document.getElementById("image-boundary-notice");
       document.getElementById("image-boundary-message").textContent = message;
       notice.hidden = false;
+      if (androidApp) return;
       notice.classList.remove("is-arriving");
       void notice.offsetWidth;
       notice.classList.add("is-arriving");
     }
 
     function warmImagePreview(photo, priority = "high") {
-      if (!photo || photo.locked || photo.locks?.length) return;
+      if (androidApp || !photo || photo.locked || photo.locks?.length) return;
       const source = protectedMediaUrl(photo.previewUrl || photo.url || "");
       if (!source || state.preloadedImages.has(source)) return;
       const preload = new Image();
@@ -155,7 +156,8 @@
         status.textContent = "正在加载图片…";
         status.hidden = false;
         image.style.visibility = "hidden";
-        image.src = protectedMediaUrl(photo.previewUrl || photo.url);
+        const preview = protectedMediaUrl(photo.previewUrl || photo.url);
+        image.src = androidApp ? xyjPreviewURL(preview, photo.caption || photo.filename, true) : preview;
       };
       image.onload = () => {
         if (requestId !== state.imageRequestId) return;
@@ -168,6 +170,7 @@
       image.onerror = async () => {
         if (requestId !== state.imageRequestId) return;
         status.textContent = "图片加载失败，请重新打开或稍后重试。";
+        if (androidApp && !navigator.onLine) return;
         // Handle a new/expired lock since bootstrap, without a preflight on
         // every ordinary image. A second decode/network failure is not retried.
         if (recovered || !mediaId || String(mediaId).startsWith("reader-")) return;

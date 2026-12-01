@@ -32,6 +32,16 @@ function personalSpaceMotionReduced() { return matchMedia("(prefers-reduced-moti
 function personalSpaceActivate(button, action, delay) {
   if (button?.disabled) return;
   clearTimeout(personalSpaceClickTimer);
+  if (androidApp) {
+    if (personalSpaceMotionReduced() || !button?.animate) { action(); return; }
+    button.animate([
+      { transform: "scale(1)" },
+      { transform: "scale(1.018)", offset: 0.48 },
+      { transform: "scale(1)" },
+    ], { duration: 112, easing: "ease-out" });
+    personalSpaceClickTimer = setTimeout(action, 68);
+    return;
+  }
   const duration = button && typeof getComputedStyle === "function"
     ? getComputedStyle(button).getPropertyValue("--xyj-motion-rebound").trim() : "";
   const match = duration.match(/^([\d.]+)(ms|s)$/);
@@ -131,7 +141,7 @@ function personalSpaceBreadcrumbs(tabs, section, current) {
   if (route.all) add(current ? "本板块内容" : "全部内容", route, true);
 }
 function playPersonalSpaceEntrance() {
-  if (personalSpaceRoute.category || personalSpaceMotionReduced()) return;
+  if (androidApp || personalSpaceRoute.category || personalSpaceMotionReduced()) return;
   const page = document.getElementById("portfolio");
   const title = document.getElementById("personal-space-title");
   if (!title || !page.classList.contains("active")) return;
@@ -279,7 +289,8 @@ function renderPersonalSpaceFeed(host, items) {
   const pump = () => {
     while (running < 2 && queue.length && !controller.signal.aborted) {
       const job = queue.shift(); running += 1;
-      api(`/api/content/${encodeURIComponent(job.item.id)}`, { signal: controller.signal }).then(content => {
+      const path = `/api/content/${encodeURIComponent(job.item.id)}`;
+      api(androidApp ? xyjPreviewURL(path, job.item.title, true) : path, { signal: controller.signal }).then(content => {
         if (generation !== personalSpaceRenderId || !job.body.isConnected) return;
         renderReaderBody(content.body_html, { root: job.body, content });
       }).catch(error => {
@@ -292,7 +303,7 @@ function renderPersonalSpaceFeed(host, items) {
   };
   if (typeof IntersectionObserver === "function") personalSpaceObserver = new IntersectionObserver(entries => {
     entries.forEach(entry => { if (!entry.isIntersecting) return; const job = jobs.get(entry.target); if (job) { jobs.delete(entry.target); queue.push(job); personalSpaceObserver?.unobserve(entry.target); } }); pump();
-  }, { root: document.getElementById("portfolio"), rootMargin: "240px" });
+  }, { root: document.getElementById("portfolio"), rootMargin: androidApp ? "0px" : "240px" });
   items.forEach(item => {
     const card = document.createElement("article"); card.className = "ps-feed-entry"; card.dataset.contentId = item.id;
     const date = document.createElement("time"); date.className = "ps-feed-date"; date.dateTime = item.published_at || item.created_at || ""; date.textContent = personalSpaceDate(date.dateTime);

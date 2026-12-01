@@ -189,6 +189,9 @@ export async function handleApi(request, env, url, ctx) {
   if (url.pathname === "/api/auth/login" && request.method === "POST") {
     return loginUser(request, env);
   }
+  if (url.pathname === "/api/auth/app/login" && request.method === "POST") {
+    return loginUser(request, env, { app: true });
+  }
   if (url.pathname === "/api/auth/app/authorize" && request.method === "POST") {
     return authorizeAndroidLogin(request, env);
   }
@@ -279,7 +282,12 @@ export async function handleApi(request, env, url, ctx) {
   if (url.pathname.startsWith("/api/content/") && request.method === "GET") {
     await requireWebsiteVisitor(request, env);
     const id = url.pathname.split("/").filter(Boolean)[2];
-    return json(await getPublicContent(request, env, id));
+    const content = await getPublicContent(request, env, id);
+    const security = await contentSecurity(request, env);
+    const cacheable = !url.searchParams.has("download") && security.permitsOfflinePreview("content", id);
+    return json(content, 200, cacheable ? {
+      "X-XYJ-Offline-Preview": "1", "ETag": `"${await sha256(JSON.stringify(content))}"`,
+    } : {});
   }
   if (url.pathname === "/api/comments" && request.method === "GET") {
     await requireWebsiteVisitor(request, env);

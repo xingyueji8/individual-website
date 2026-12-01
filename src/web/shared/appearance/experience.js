@@ -2,20 +2,21 @@
   "use strict";
 
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const androidApp = document.documentElement.hasAttribute("data-android-app");
   let lastExpansionSource = null;
 
   function isExpansionSource(node) {
     return node?.closest?.(".content-card, .photo-card, .resource-card, .usage-guide, .updates, [data-open-dialog], .comment-author-button");
   }
 
-  document.addEventListener("pointerdown", (event) => {
-    lastExpansionSource = isExpansionSource(event.target) || event.target.closest?.("button, a, [role='button']") || null;
-  }, true);
-
   /* 为现有及后续创建的 dialog 统一补上“从点击处长出并缩回”的原点动效。 */
-  if (globalThis.HTMLDialogElement) {
+  if (!androidApp && globalThis.HTMLDialogElement) {
     const nativeShowModal = HTMLDialogElement.prototype.showModal;
     const nativeClose = HTMLDialogElement.prototype.close;
+
+    document.addEventListener("pointerdown", (event) => {
+      lastExpansionSource = isExpansionSource(event.target) || event.target.closest?.("button, a, [role='button']") || null;
+    }, true);
 
     HTMLDialogElement.prototype.showModal = function showModalFromSource() {
       const source = lastExpansionSource?.isConnected ? lastExpansionSource : null;
@@ -96,7 +97,7 @@
 
     const refresh = async () => {
       try {
-        const response = await fetch("/api/auth/session", { credentials: "same-origin" });
+        const response = await fetch(androidApp ? "/__android_session" : "/api/auth/session", { credentials: "same-origin" });
         const session = response.ok ? await response.json() : { authenticated: false };
         grid.hidden = !session.authenticated;
         guest.hidden = Boolean(session.authenticated);
@@ -106,7 +107,8 @@
       }
     };
     await refresh();
-    window.setInterval(refresh, 60_000);
+    if (androidApp) window.addEventListener("xyj-auth-changed", refresh);
+    else window.setInterval(refresh, 60_000);
   }
 
   function installLanguageSetting() {
@@ -185,6 +187,6 @@
   installUsageGuideDialog();
   installAccountSettings();
   installLanguageSetting();
-  installMobileScrollHeader();
+  if (!androidApp) installMobileScrollHeader();
   installTouchScrollIntentGuard();
 })();

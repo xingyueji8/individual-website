@@ -58,17 +58,18 @@ export async function serveMedia(request, env, id, share = null) {
   // 公开查看不等于公开下载，读取原片仍须满足全部下载限制。
   if (requestsOriginal) security.requireView("media", id, { download: true });
   // 下载操作永远使用 object_key；只有普通展示请求才允许读取 WebP 预览件。
-  const servesPreview = !wantsDownload && (params.get("preview") === "1" || isPublicBackground) && Boolean(media.preview_object_key);
-  if (!requestsOriginal && !media.preview_object_key && !security.canDownload("media", id)) {
+  const usePreview = !requestsOriginal && Boolean(media.preview_object_key);
+  const preview = usePreview ? await env.BUCKET.get(media.preview_object_key) : null;
+  if (!requestsOriginal && !preview && !security.canDownload("media", id)) {
     return new Response(PROTECTED_IMAGE_SVG, { headers: { ...SECURITY_HEADERS, "Content-Type": "image/svg+xml", "Cache-Control": "private, no-store" } });
   }
-  const object = await env.BUCKET.get(servesPreview ? media.preview_object_key : media.object_key);
+  const object = preview || await env.BUCKET.get(media.object_key);
   if (!object) throw new HttpError(404, "图片文件不存在");
   const headers = new Headers(SECURITY_HEADERS);
   object.writeHttpMetadata(headers);
-  headers.set("Content-Type", servesPreview ? "image/webp" : media.mime_type);
+  headers.set("Content-Type", preview ? "image/webp" : media.mime_type);
   headers.set("ETag", object.httpEtag);
-  const revalidatePreview = servesPreview && !share && !isPublicBackground &&
+  const revalidatePreview = preview && !share && !isPublicBackground &&
     !security.chain("media", id).some(node => security.locks.has(`${node.targetKind}:${node.id}`));
   headers.set(
     "Cache-Control",
@@ -83,9 +84,13 @@ export async function serveMedia(request, env, id, share = null) {
     if (unchanged) return new Response(null, { status: 304, headers });
   }
   const previewName = media.filename.replace(/\.[^.]+$/, "") + "-preview.webp";
+  if (!requestsOriginal && !share && !isPublicBackground && security.permitsOfflinePreview("media", id)) {
+    headers.set("X-XYJ-Offline-Preview", "1");
+  }
+  headers.set("Content-Length", String(object.size));
   headers.set(
     "Content-Disposition",
-    `${wantsDownload ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(servesPreview ? previewName : media.filename)}`,
+    `${wantsDownload ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(preview ? previewName : media.filename)}`,
   );
   return new Response(object.body, { headers });
 }

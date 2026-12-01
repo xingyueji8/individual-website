@@ -8,7 +8,7 @@ const { document } = parseHTML(html);
 const state = { imageSequence: [], currentImageIndex: -1, imageTargetIndex: -1, imageRequestId: 0, preloadedImages: new Map(), data: {} };
 const loads = [], releases = [], accessCalls = [];
 const context = vm.createContext({
-  document, state, URL, Map, Set, console, navigator: {},
+  document, state, URL, Map, Set, console, navigator: {}, androidApp: false,
   location: { href: "https://example.test/", origin: "https://example.test" },
   Image: function () { const image = document.createElement("img"); loads.push(image); return image; },
   clampNumber: (value, min, max) => Math.min(max, Math.max(min, value)),

@@ -11,25 +11,33 @@
       const submit = event.currentTarget.querySelector("button[type='submit']");
       const notice = document.getElementById("entry-notice");
       submit.disabled = true;
+      submit.dataset.signingIn = "1";
       notice.textContent = "正在登录…";
       try {
-        const protection = await initializeGuestProtection();
-        if (protection.enabled && !state.turnstileToken) {
-          notice.textContent = "请先完成人机验证。";
-          return;
+        if (!androidApp) {
+          const protection = await initializeGuestProtection();
+          if (protection.enabled && !state.turnstileToken) {
+            notice.textContent = "请先完成人机验证。";
+            return;
+          }
         }
-        await api("/api/auth/login", {
+        await api(androidApp ? "/api/auth/app/login" : "/api/auth/login", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             username: document.getElementById("entry-username").value,
             password: document.getElementById("entry-password").value,
             remember: document.getElementById("entry-remember").checked,
-            turnstileToken: state.turnstileToken,
+            ...(!androidApp ? { turnstileToken: state.turnstileToken } : {}),
           }),
         });
-        notice.textContent = "登录成功，正在进入网站…";
         entryDraft.clearPassword();
+        if (androidApp) {
+          notice.textContent = "登录成功，正在进入星月集…";
+          location.href = "/__android/session-changed";
+          return;
+        }
+        notice.textContent = "登录成功，正在进入网站…";
         state.guestVerified = false;
         // 登录前缓存的是游客数据；清除后重新读取，才能显示该账号的会员内容。
         state.bootstrapPromise = null;
@@ -44,13 +52,14 @@
         } else {
           notice.textContent = error.message;
         }
-        resetGuestTurnstile();
+        if (!androidApp) resetGuestTurnstile();
       } finally {
+        delete submit.dataset.signingIn;
         submit.disabled = false;
       }
     });
 
-    document.getElementById("entry-guest").addEventListener("click", async (event) => {
+    document.getElementById("entry-guest")?.addEventListener("click", async (event) => {
       const button = event.currentTarget;
       const notice = document.getElementById("entry-notice");
       button.disabled = true;
@@ -87,6 +96,7 @@
     });
 
     function animateNavigationIcon(button) {
+      if (androidApp) return;
       const icon = button.querySelector(".nav-icon");
       if (!icon || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
       icon.classList.remove("nav-icon-activated");
@@ -132,7 +142,7 @@
     setSidebarCollapsed(localStorage.getItem("xyj_sidebar_collapsed") === "1");
     mobileSidebarLayout.addEventListener?.("change", () => updateSidebarToggleIcon(appShell.classList.contains("sidebar-collapsed")));
     sidebarToggle.addEventListener("click", () => setSidebarCollapsed(!appShell.classList.contains("sidebar-collapsed")));
-    installSidebarEdgeBounce();
+    if (!androidApp) installSidebarEdgeBounce();
 
     const updatesPreview = document.getElementById("updates-preview");
     updatesPreview.addEventListener("click", () => navigateSection("updates-history"));

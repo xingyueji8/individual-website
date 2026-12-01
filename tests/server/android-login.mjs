@@ -10,9 +10,9 @@ const worker = localWorker({ bindings: {
 const password = "LocalTestPass123";
 const verifier = "a".repeat(64);
 const challenge = await sha256(verifier);
-const post = (path, body, cookie = "", requestOrigin = origin) => worker.dispatchFetch(origin + path, {
+const post = (path, body, cookie = "", requestOrigin = origin, ip = "192.0.2.1") => worker.dispatchFetch(origin + path, {
   method: "POST",
-  headers: { "Content-Type": "application/json", Cookie: cookie, Origin: requestOrigin },
+  headers: { "Content-Type": "application/json", Cookie: cookie, Origin: requestOrigin, "CF-Connecting-IP": ip },
   body: JSON.stringify(body),
 });
 const userCookie = response => {
@@ -29,9 +29,18 @@ try {
   const browser = userCookie(registered);
   const authorization = "/api/auth/app/authorize";
   const redemption = "/api/auth/app/redeem";
+  const direct = "/api/auth/app/login";
+  const credentials = { username: "android-tester", password, remember: true };
   assert.equal((await post(authorization, { challenge })).status, 401);
   assert.equal((await post(authorization, { challenge }, browser, "https://another.example")).status, 403);
   assert.notEqual((await post("/api/auth/login", { username: "android-tester", password })).status, 200);
+  assert.equal((await post(direct, credentials, "", "https://another.example")).status, 403);
+  assert.equal((await post(direct, { ...credentials, password: "WrongFixturePassword123" })).status, 401);
+  const directResponse = await post(direct, credentials);
+  assert.equal(directResponse.status, 200);
+  assert.equal(directResponse.headers.get("Cache-Control"), "no-store");
+  assert.match(directResponse.headers.get("Set-Cookie"), /Max-Age=2592000/);
+  const directCookie = userCookie(directResponse);
 
   async function issue() {
     const response = await post(authorization, { challenge }, browser);
@@ -48,14 +57,15 @@ try {
   assert.match(appLogin.headers.get("Set-Cookie"), /Max-Age=2592000/);
   const app = userCookie(appLogin);
   assert.notEqual(app, browser);
-  const session = async () => (await worker.dispatchFetch(origin + "/api/auth/session", {
-    headers: { Cookie: app },
+  const session = async (cookie = app) => (await worker.dispatchFetch(origin + "/api/auth/session", {
+    headers: { Cookie: cookie },
   })).json();
   const fresh = await session();
   assert.equal(fresh.user.username, "android-tester");
   assert.equal(fresh.user.status, "pending");
   assert.ok(Date.parse(fresh.expiresAt) > Date.now());
   assert.doesNotMatch(JSON.stringify(fresh), /password_hash|password_salt|LocalTestPass/);
+  assert.equal((await session(directCookie)).authenticated, true);
 
   const expiredCode = await issue();
   const db = await worker.getD1Database("DB");
@@ -67,11 +77,19 @@ try {
   }, browser);
   assert.equal(changed.status, 200);
   assert.equal((await session()).authenticated, false);
+  assert.equal((await session(directCookie)).authenticated, false);
   assert.equal((await post(redemption, { code: staleCode, verifier })).status, 401);
+  assert.equal((await post(direct, credentials)).status, 401);
+  const updated = await post(direct, { ...credentials, password: "UpdatedLocalPass123" });
+  assert.equal(updated.status, 200);
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    assert.equal((await post(direct, credentials, "", origin, `192.0.2.${attempt + 10}`)).status, 401);
+  }
+  assert.equal((await post(direct, credentials, "", origin, "192.0.2.20")).status, 429);
 
   const links = await worker.dispatchFetch(origin + "/.well-known/assetlinks.json");
   assert.equal((await links.json())[0].target.package_name, "cn.com.xingyueji.offline");
-  console.log("Android login needs an authenticated browser, consumes a verifier-bound code once, and revokes on password changes");
+  console.log("Android direct sign-in is rate-limited, and both app session types are revoked on password changes");
 } finally {
   await worker.dispose();
 }

@@ -10,6 +10,8 @@
     const username = form.querySelector('[name="username"]');
     const password = form.querySelector('[name="password"]');
     const remember = form.querySelector('[name="remember"]');
+    const embedded = document.documentElement.hasAttribute("data-android-app");
+    const accountKey = "xyj_app_username";
     const save = () => {
       try {
         sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ version: 2,
@@ -29,11 +31,22 @@
         }
       }
     } catch { try { sessionStorage.removeItem(DRAFT_KEY); } catch { /* storage unavailable */ } }
+    if (embedded) {
+      try {
+        if (!username.value) username.value = localStorage.getItem(accountKey) || "";
+      } catch { /* System autofill is also available. */ }
+    }
     form.addEventListener("input", save);
     form.addEventListener("change", save);
     form.addEventListener("submit", save);
     window.addEventListener("pagehide", save);
-    return Object.freeze({ clearPassword() { password.value = ""; save(); } });
+    return Object.freeze({ clearPassword() {
+      password.value = "";
+      save();
+      if (embedded) {
+        try { localStorage.setItem(accountKey, username.value); } catch { /* storage unavailable */ }
+      }
+    } });
   }
 
   function loadScript() {

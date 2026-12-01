@@ -86,4 +86,4 @@
         }
       } catch { /* 心跳失败不打断访客当前正在阅读的页面。 */ }
     }
-    window.setInterval(refreshAuthPresence, 60_000);
+    if (!androidApp) window.setInterval(refreshAuthPresence, 60_000);

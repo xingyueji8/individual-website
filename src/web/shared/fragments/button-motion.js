@@ -27,15 +27,17 @@
       durationFromStyle = false,
     }) {
       const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+      const embedded = document.documentElement.hasAttribute("data-android-app");
       let pressedControl = null;
       let pressedBloom = null;
+      let pressPoint = null;
       const reboundTimers = new WeakMap();
 
       const findControl = (target) => target instanceof Element ? target.closest(selector) : null;
       const canAnimate = (control) => control && !control.matches(ignore)
-        && (!ignoreId || control.id !== ignoreId);
+        && (!ignoreId || control.id !== ignoreId) && (!embedded || control.matches("button"));
       const playBounce = (control) => {
-        if (reducedMotion.matches || !canAnimate(control)) return;
+        if (embedded || reducedMotion.matches || !canAnimate(control)) return;
         const previousTimer = reboundTimers.get(control);
         if (previousTimer) window.clearTimeout(previousTimer);
         control.classList.remove("control-bounce-release");
@@ -57,6 +59,7 @@
         reboundTimers.set(control, timer);
       };
       const beginPress = (control) => {
+        if (embedded) return;
         const previousTimer = reboundTimers.get(control);
         if (previousTimer) window.clearTimeout(previousTimer);
         reboundTimers.delete(control);
@@ -77,6 +80,7 @@
         pressedBloom?.remove();
         pressedControl = null;
         pressedBloom = null;
+        pressPoint = null;
       };
       document.addEventListener("pointerdown", (event) => {
         if (event.button !== 0 || !event.isPrimary) return;
@@ -84,14 +88,22 @@
         if (!canAnimate(control)) return;
         cancelPress();
         pressedControl = control;
+        pressPoint = { x: event.clientX, y: event.clientY };
         beginPress(control);
-        pressedBloom = emitHarmonyLightBloom(control, { x: event.clientX, y: event.clientY });
+        pressedBloom = emitHarmonyLightBloom(control, pressPoint);
       });
       window.addEventListener("pointerup", (event) => {
         if (event.button !== 0 || !event.isPrimary) return;
         release(pressedControl);
         pressedControl = null;
+        pressPoint = null;
       });
+      if (embedded) {
+        window.addEventListener("pointermove", (event) => {
+          if (pressPoint && event.isPrimary &&
+              Math.hypot(event.clientX - pressPoint.x, event.clientY - pressPoint.y) > 9) cancelPress();
+        }, { passive: true });
+      }
       window.addEventListener("pointercancel", cancelPress);
       document.addEventListener("keydown", (event) => {
         if (!['Enter', ' '].includes(event.key) || event.repeat) return;

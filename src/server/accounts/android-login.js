@@ -54,7 +54,7 @@ export async function redeemAndroidLogin(request, env) {
     RETURNING session_hash, user_id`).bind(await sha256(code), await sha256(verifier), nowIso()).first();
   if (!grant) throw new HttpError(401, "授权已用过或超时，请重新确认登录");
 
-  const session = await createUserSession(request, env, grant.user_id, true, grant.session_hash);
+  const session = await createUserSession(request, env, grant.user_id, true, { sourceSessionHash: grant.session_hash });
   return jsonWithCookies({ ok: true }, 200, [
     userSessionCookie(request, session.token, session.cookieMaxAge),
     guestSessionCookie(request, "", 0),

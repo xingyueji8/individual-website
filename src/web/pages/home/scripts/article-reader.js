@@ -1,17 +1,30 @@
     /* ---------- 08. 文章阅读器、点赞/点踩和评论回复。 ---------- */
     async function openContent(id) {
-      if (!(await ensureContentUnlocked("content", {id}))) return;
+      const item = (state.data?.content || []).find(entry => entry.id === id);
+      if ((!androidApp || item?.locked || item?.locks?.length) && !(await ensureContentUnlocked("content", {id}))) return;
       const dialog = document.getElementById("reader-dialog");
+      if (dialog.open) return;
       state.currentContent = null;
       syncProtectedDownloadControls();
       document.getElementById("reader-title").textContent = "正在读取…";
       document.getElementById("reader-body").replaceChildren();
       dialog.showModal();
+      dialog.querySelector(".reader-wrap").scrollTop = 0;
       try {
+        const path = `/api/content/${encodeURIComponent(id)}`;
+        const read = () => api(androidApp ? xyjPreviewURL(path, item?.title, true) : path);
+        const comments = api(`/api/comments?contentId=${encodeURIComponent(id)}`);
         const [content, commentsData] = await Promise.all([
-          api(`/api/content/${encodeURIComponent(id)}`),
-          api(`/api/comments?contentId=${encodeURIComponent(id)}`),
+          read().catch(async error => {
+            if (!androidApp || error.status !== 423) throw error;
+            dialog.close();
+            if (!(await ensureContentUnlocked("content", {id}))) return null;
+            dialog.showModal();
+            return read();
+          }),
+          androidApp ? comments.catch(() => ({ comments: [] })) : comments,
         ]);
+        if (!content || !dialog.open) return;
         state.currentContent = content; state.comments = commentsData.comments || [];
         const sectionName = content.section_name || (content.type === "guide" ? "北京旅行指南" : "文章");
         document.getElementById("reader-kind").textContent = sectionName;

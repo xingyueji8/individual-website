@@ -66,7 +66,7 @@
         const source = textNode.nodeValue || "";
         const matches = [];
         const urlPattern = /https?:\/\/[^\s<>"'`]+/giu;
-        for (const match of source.matchAll(urlPattern)) {
+        for (let match = urlPattern.exec(source); match; match = urlPattern.exec(source)) {
           const linkText = trimArticleUrlPunctuation(match[0]);
           const url = safeArticleHttpUrl(linkText);
           if (url && linkText) matches.push({ index: match.index, raw: match[0], linkText, url });
@@ -153,14 +153,15 @@
 
       template.content.querySelectorAll("img").forEach((image) => {
         image.setAttribute("loading", "lazy");
-        image.setAttribute("decoding", "async");
+        image.setAttribute("decoding", androidApp ? "auto" : "async");
         const source = image.getAttribute("src") || "";
         const mediaId = mediaIdFromUrl(source);
         if (!mediaId) return;
         const previewUrl = new URL(source, location.href);
         previewUrl.searchParams.delete("download");
         previewUrl.searchParams.set("preview", "1");
-        image.setAttribute("src", protectedMediaUrl(`${previewUrl.pathname}${previewUrl.search}${previewUrl.hash}`));
+        const preview = protectedMediaUrl(`${previewUrl.pathname}${previewUrl.search}${previewUrl.hash}`);
+        image.setAttribute("src", androidApp ? xyjPreviewURL(preview, image.alt || content?.title, true) : preview);
       });
 
       /*

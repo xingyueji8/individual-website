@@ -2,7 +2,8 @@
     async function boot({ enterAsGuest = false } = {}) {
       try {
         const requestedBeforeEntry = state.entryRequestedSection || requestedSectionFromLocation();
-        const session = await api("/api/auth/session").catch(() => ({ authenticated: false, user: null }));
+        const session = await api(androidApp ? "/__android_session" : "/api/auth/session")
+          .catch(() => ({ authenticated: false, user: null }));
         state.auth = session;
         if (showAndroidApproval(session)) return;
 
@@ -15,7 +16,7 @@
         const guestHandoff = sessionStorage.getItem("xyj_guest_handoff") === "1";
         if (guestHandoff) sessionStorage.removeItem("xyj_guest_handoff");
 
-        if (!session.authenticated && !enterAsGuest && !guestHandoff) {
+        if (!session.authenticated && (androidApp || (!enterAsGuest && !guestHandoff))) {
           state.entryRequestedSection = requestedBeforeEntry;
           replaceWithEntryHistory();
           showEntryScreen();
@@ -30,6 +31,10 @@
         state.entryRequestedSection = "";
         showSection(initialSection.target, { animate: false });
         showWebsiteShell();
+        if (androidApp) {
+          renderAccount();
+          window.dispatchEvent(new CustomEvent("xyj-auth-changed"));
+        }
         activateWebsiteHistory(initialSection.target);
         if (state.siteLoaded) {
           renderAccount();
@@ -46,6 +51,15 @@
         applySettings(); renderChangelogs(); renderPortfolio(); renderResources(); renderFeedback(); renderAccount();
         if (initialSection.target === "portfolio") playPersonalSpaceEntrance();
         if (initialSection.target !== "home") scheduleGuestSectionTrack(initialSection.target);
+        if (androidApp) {
+          const url = new URL(location.href);
+          const article = url.searchParams.get("read");
+          if (article && /^[a-zA-Z0-9_-]{1,80}$/.test(article)) {
+            url.searchParams.delete("read");
+            history.replaceState(history.state, "", url);
+            void openContent(article);
+          }
+        }
 
         /*
          * 上面的 initialSection 已在网站主体显示前完成恢复。此处仅处理权限

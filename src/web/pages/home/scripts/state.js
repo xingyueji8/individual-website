@@ -58,10 +58,11 @@
     // 两层界面的根节点：入口层和真正的网站主体永远只显示其中一个。
     const entryScreen = document.getElementById("entry-screen");
     const appShell = document.querySelector(".app-shell");
+    const androidApp = document.documentElement.hasAttribute("data-android-app");
     const ENTRY_HISTORY_LAYER = "entry";
     const APP_HISTORY_LAYER = "app";
     const entryDraft = window.XYJEntryAuth.installFormDraft(document.getElementById("entry-login-form"));
-    const entryChallenge = window.XYJEntryAuth.createChallenge({
+    const entryChallenge = androidApp ? null : window.XYJEntryAuth.createChallenge({
       loadConfig: signal => api("/api/guest/config", { signal }),
       onConfig: config => { state.guestProtection = config; },
       onToken: token => { state.turnstileToken = token; },
@@ -75,13 +76,14 @@
       entryScreen.hidden = false;
       appShell.hidden = true;
       document.body.classList.add("entry-active");
-      if (verify) initializeGuestProtection().catch((error) => {
+      if (verify && !androidApp) initializeGuestProtection().catch((error) => {
         document.getElementById("entry-notice").textContent = error.message;
       });
     }
 
     function showWebsiteShell() {
       if (state.runtimeSecurity.blocked) return;
+      if (androidApp && !state.auth.authenticated) { showEntryScreen(); return; }
       entryScreen.hidden = true;
       appShell.hidden = false;
       document.body.classList.remove("entry-active");

@@ -173,6 +173,10 @@ export async function createContentSecurity(request, env, context, hooks, seed =
     if (!allowLocked && blockedLocks(kind, id).length) throw error(423, "此内容已上锁，请输入站长提供的一次性密码");
     if (download && !canDownload(kind, id)) throw error(context.fullAccess ? 403 : 401, "当前账号没有此内容的下载权限");
   }
+  function permitsOfflinePreview(kind, id) {
+    return Boolean(context.user && !tokens.length && canDownload(kind, id)
+      && !chain(kind, id).some(item => locks.has(securityKey(item.targetKind, item.id))));
+  }
   function decorate(kind, item) {
     const blocked = blockedLocks(kind, item.id);
     const output = { ...item, locked: Boolean(blocked.length), locks: blocked, canDownload: canDownload(kind, item.id) };
@@ -205,5 +209,5 @@ export async function createContentSecurity(request, env, context, hooks, seed =
     }
     return output;
   }
-  return { records, rules, locks, principal, tokenHashes, chain, canView, canDownload, blockedLocks, requireView, decorate };
+  return { records, rules, locks, principal, tokenHashes, chain, canView, canDownload, blockedLocks, requireView, permitsOfflinePreview, decorate };
 }
