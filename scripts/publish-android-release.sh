@@ -13,7 +13,8 @@ identity() {
     printf %s "$token"
 }
 token=$(identity)
-job=$(curl -fsS --max-time 30 -H "Authorization: Bearer $token" "$endpoint")
+# On a push, the live Worker may still be deploying. Retry the read before leaving the queue untouched.
+job=$(curl -fsS --retry 5 --retry-all-errors --retry-delay 6 --max-time 30 -H "Authorization: Bearer $token" "$endpoint")
 id=$(jq -r '.pending.id // ""' <<< "$job")
 [[ -n $id ]] || exit 0
 [[ $id =~ ^[a-f0-9-]{36}$ ]]
