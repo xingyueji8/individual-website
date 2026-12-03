@@ -36,6 +36,10 @@
     .reader-meta { display: grid; gap: 4px; color: var(--muted); font-size: .82rem; line-height: 1.55; }
     .reader-body { font-family: var(--font-reading); font-size: 1.06rem; font-weight: 520; line-height: 2; }
     .reader-body img { display: block; max-width: 100%; height: auto; margin: 24px auto; border-radius: 12px; }
+    .reader-body img.reader-image-pending,
+    .reader-body img.reader-image-failed {
+      width: 100%; min-height: 140px; background-color: var(--paper);
+    }
     /*
       正文图片会在 JavaScript 中变成可操作的预览入口：鼠标、键盘都能打开大图。
       这里仅提示“可以放大查看”，是否显示原片下载仍由登录权限统一控制。

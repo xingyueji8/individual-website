@@ -444,7 +444,7 @@ portfolio.context.api = async path => {
 };
 portfolio.context.mediaIdFromUrl = () => null;
 portfolio.context.enhanceArticleLinks = () => {};
-portfolio.run(indexSource.slice(indexSource.indexOf('    function renderReaderBody('), indexSource.indexOf('    const IMAGE_ZOOM_MIN')));
+portfolio.run(indexSource.slice(indexSource.indexOf('    const queuedReaderImages ='), indexSource.indexOf('    const IMAGE_ZOOM_MIN')));
 portfolio.run(`state.data.sections.find(item=>item.id==="articles").article_layout="feed";
   state.data.content=[
     {id:"older",section_id:"articles",title:"旧动态",published_at:"2026-09-01T00:00:00Z",updated_at:"2026-10-05T00:00:00Z"},

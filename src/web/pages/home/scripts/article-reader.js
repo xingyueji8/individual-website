@@ -1,48 +1,84 @@
     /* ---------- 08. 文章阅读器、点赞/点踩和评论回复。 ---------- */
+    let readerLoad = null;
+
     async function openContent(id) {
-      const item = (state.data?.content || []).find(entry => entry.id === id);
-      if ((!androidApp || item?.locked || item?.locks?.length) && !(await ensureContentUnlocked("content", {id}))) return;
       const dialog = document.getElementById("reader-dialog");
       if (dialog.open) return;
+      const item = (state.data?.content || []).find(entry => entry.id === id);
+      if ((item?.locked || item?.locks?.length) && !(await ensureContentUnlocked("content", { id }))) return;
+      if (dialog.open) return;
+
+      const controller = new AbortController();
+      const { signal } = controller;
+      readerLoad = { id, controller };
+      const active = () => dialog.open && readerLoad?.controller === controller && !signal.aborted;
+      const title = document.getElementById("reader-title");
+      const body = document.getElementById("reader-body");
+      const comments = document.getElementById("comment-list");
       state.currentContent = null;
+      state.comments = [];
       syncProtectedDownloadControls();
-      document.getElementById("reader-title").textContent = "正在读取…";
-      document.getElementById("reader-body").replaceChildren();
+      document.getElementById("reader-kind").textContent = "";
+      document.getElementById("reader-meta").replaceChildren();
+      document.querySelector("#content-like span").textContent = "0";
+      document.querySelector("#content-dislike span").textContent = "0";
+      comments.replaceChildren();
+      body.replaceChildren();
+      title.textContent = "正在读取…";
       dialog.showModal();
       dialog.querySelector(".reader-wrap").scrollTop = 0;
-      try {
-        const path = `/api/content/${encodeURIComponent(id)}`;
-        const read = () => api(androidApp ? xyjPreviewURL(path, item?.title, true) : path);
-        const comments = api(`/api/comments?contentId=${encodeURIComponent(id)}`);
-        const [content, commentsData] = await Promise.all([
-          read().catch(async error => {
-            if (!androidApp || error.status !== 423) throw error;
-            dialog.close();
-            if (!(await ensureContentUnlocked("content", {id}))) return null;
-            dialog.showModal();
-            return read();
-          }),
-          androidApp ? comments.catch(() => ({ comments: [] })) : comments,
-        ]);
-        if (!content || !dialog.open) return;
-        state.currentContent = content; state.comments = commentsData.comments || [];
-        const sectionName = content.section_name || (content.type === "guide" ? "北京旅行指南" : "文章");
-        document.getElementById("reader-kind").textContent = sectionName;
-        document.getElementById("reader-title").textContent = content.title;
-        const timeLabels = contentTimeLabels(content);
-        const readerMeta = document.getElementById("reader-meta");
-        const published = document.createElement("span"); published.textContent = timeLabels.published;
-        const updated = document.createElement("span"); updated.textContent = timeLabels.updated;
-        readerMeta.replaceChildren(published, updated);
-        renderReaderBody(content.body_html);
-        syncProtectedDownloadControls();
-        document.querySelector("#content-like span").textContent = content.like_count;
-        document.querySelector("#content-dislike span").textContent = content.dislike_count;
-        renderComments();
-      } catch (error) {
-        document.getElementById("reader-title").textContent = "无法读取内容";
-        document.getElementById("reader-body").textContent = error.message;
+
+      const path = `/api/content/${encodeURIComponent(id)}`;
+      const read = () => api(androidApp ? xyjPreviewURL(path, item?.title, true) : path, { signal });
+      async function loadArticle() {
+        title.textContent = "正在读取…";
+        body.replaceChildren();
+        try {
+          let content;
+          try { content = await read(); }
+          catch (error) {
+            if (error.status !== 423 || !active()) throw error;
+            if (!(await ensureContentUnlocked("content", { id }))) {
+              if (active()) dialog.close();
+              return;
+            }
+            if (!active()) { void closeProtectedView(`content:${id}`); return; }
+            content = await read();
+          }
+          if (!active()) return;
+          if (!content || typeof content.body_html !== "string") throw new Error("文章返回的数据不完整，请重试。");
+          state.currentContent = content;
+          document.getElementById("reader-kind").textContent = content.section_name || (content.type === "guide" ? "北京旅行指南" : "文章");
+          title.textContent = content.title;
+          const timeLabels = contentTimeLabels(content);
+          const published = document.createElement("span"); published.textContent = timeLabels.published;
+          const updated = document.createElement("span"); updated.textContent = timeLabels.updated;
+          document.getElementById("reader-meta").replaceChildren(published, updated);
+          renderReaderBody(content.body_html, { root: body, content, signal });
+          syncProtectedDownloadControls();
+          document.querySelector("#content-like span").textContent = content.like_count;
+          document.querySelector("#content-dislike span").textContent = content.dislike_count;
+        } catch (error) {
+          if (!active()) return;
+          title.textContent = "无法读取内容";
+          const retry = document.createElement("button");
+          retry.type = "button";
+          retry.className = "btn small ghost";
+          retry.textContent = "重新读取";
+          retry.addEventListener("click", loadArticle, { once: true });
+          body.replaceChildren(empty(error.message), retry);
+          return;
+        }
+        comments.replaceChildren(empty("正在读取评论…"));
+        api(`/api/comments?contentId=${encodeURIComponent(id)}`, { signal }).then(data => {
+          if (!active()) return;
+          state.comments = data?.comments || [];
+          renderComments();
+        }).catch(() => {
+          if (active()) comments.replaceChildren(empty("评论暂时无法读取。"));
+        });
       }
+      await loadArticle();
     }
 
     async function sendReaction(targetType, targetId, value, button) {

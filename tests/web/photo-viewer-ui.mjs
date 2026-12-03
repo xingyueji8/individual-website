@@ -104,7 +104,7 @@ assert.equal(versioned.downloadUrl, "");
 
 // Article insertion configures lazy decoding before nodes enter the document.
 context.enhanceArticleLinks = () => {};
-run(html.slice(html.indexOf("    function renderReaderBody("), html.indexOf("    const IMAGE_ZOOM_MIN")));
+run(html.slice(html.indexOf("    const queuedReaderImages ="), html.indexOf("    const IMAGE_ZOOM_MIN")));
 run(`renderReaderBody('<img src="/media/versioned" alt="test">',{content:{id:'article',inlineMedia:[]}})`);
 const inline = document.querySelector("#reader-body img");
 assert.equal(inline.getAttribute("loading"), "lazy");
@@ -136,4 +136,84 @@ Object.defineProperty(key, "key", { value: "Enter" });
 articleImages[1].dispatchEvent(key); await settle();
 assert.equal(key.defaultPrevented, true);
 assert.equal(state.currentImageIndex, 1);
-console.log("image click/keyboard previews, pagination, stale-result protection, recovery, bounded preload, lazy images and permissions passed");
+
+// WebViews without native lazy loading start only two visible image requests.
+let observer;
+context.IntersectionObserver = class {
+  constructor(callback) { observer = this; this.callback = callback; this.observed = new Set(); }
+  observe(image) { this.observed.add(image); }
+  unobserve(image) { this.observed.delete(image); }
+  disconnect() { this.observed.clear(); }
+  update(images, isIntersecting) { this.callback(images.map(target => ({ target, isIntersecting }))); }
+};
+context.setTimeout = setTimeout;
+context.clearTimeout = clearTimeout;
+context.AbortController = AbortController;
+context.readerAbort = new AbortController();
+const reader = document.getElementById("reader-dialog");
+reader.open = true;
+run(`renderReaderBody(Array.from({length: 16},(_, i) => '<img src="/media/p' + i + '">').join(''), { content: { id: 'photos' }, signal: readerAbort.signal })`);
+const largeArticle = [...document.querySelectorAll("#reader-body img")];
+assert.ok(largeArticle.every(image => !image.hasAttribute("src")));
+observer.update(largeArticle.slice(0, 4), true);
+assert.equal(largeArticle.filter(image => image.hasAttribute("src")).length, 2);
+observer.update([largeArticle[2]], false);
+largeArticle[0].dispatchEvent(new document.defaultView.Event("load"));
+assert.equal(largeArticle[2].hasAttribute("src"), false);
+assert.equal(largeArticle[3].hasAttribute("src"), true);
+largeArticle[1].dispatchEvent(new document.defaultView.Event("error"));
+assert.match(largeArticle[1].alt, /点击查看详情重试/);
+assert.equal(largeArticle[15].hasAttribute("src"), false);
+context.readerAbort.abort();
+assert.equal(largeArticle[3].hasAttribute("src"), false);
+assert.equal(observer.observed.size, 0);
+assert.equal(run("loadingReaderImages.size"), 0);
+
+// A deferred or failed comments request cannot hold the article open on its
+// loading screen. An abort stops an old request from repainting the reader.
+reader.close = () => { reader.open = false; reader.removeAttribute("open"); };
+reader.close();
+reader.showModal = () => { reader.open = true; reader.setAttribute("open", ""); };
+context.empty = text => { const p = document.createElement("p"); p.textContent = text; return p; };
+context.contentTimeLabels = () => ({ published: "", updated: "" });
+let failComments;
+context.api = path => path.includes("/api/comments")
+  ? new Promise((resolve, reject) => { failComments = reject; })
+  : Promise.resolve({ id: "photos", title: "多图文章", body_html: "<p>先显示正文</p>" });
+run(html.slice(html.indexOf("    let readerLoad ="), html.indexOf("    async function sendReaction(")));
+await run("openContent('photos')");
+assert.match(document.getElementById("reader-body").textContent, /先显示正文/);
+assert.match(document.getElementById("comment-list").textContent, /正在读取评论/);
+failComments(new Error("fixture network timeout"));
+await settle();
+assert.match(document.getElementById("reader-body").textContent, /先显示正文/);
+assert.match(document.getElementById("comment-list").textContent, /评论暂时无法读取/);
+
+// The photo layer handles edge gestures and delegated system back without
+// closing the article underneath it. Pinch gestures are ignored by dismissal.
+context.window = { innerWidth: 390 };
+run(html.slice(html.indexOf('    const imageDialog = document.getElementById("image-dialog");'), html.indexOf("    function stopResourcePlayback(")));
+dialog.showModal = () => { dialog.open = true; dialog.setAttribute("open", ""); };
+dialog.close = () => { dialog.open = false; dialog.removeAttribute("open"); };
+dialog.showModal();
+assert.equal(run("window.xyjDismissReaderDialog()"), true);
+assert.equal(reader.open, true);
+assert.equal(dialog.open, false);
+const touch = (type, touches, changedTouches = []) => {
+  const event = new document.defaultView.Event(type, { bubbles: true, cancelable: true });
+  Object.assign(event, { touches, changedTouches });
+  dialog.querySelector(".image-stage").dispatchEvent(event);
+};
+const point = (clientX, clientY) => ({ identifier: 2, clientX, clientY });
+dialog.showModal();
+touch("touchstart", [point(45, 150)]);
+touch("touchend", [], [point(178, 151)]);
+assert.equal(dialog.open, true);
+touch("touchstart", [point(20, 150), point(75, 152)]);
+touch("touchend", [], [point(160, 151)]);
+assert.equal(dialog.open, true);
+touch("touchstart", [point(377, 151)]);
+touch("touchend", [], [point(220, 154)]);
+assert.equal(reader.open, true);
+assert.equal(dialog.open, false);
+console.log("Photo preview, bounded article requests, independent comments and edge-swipe dismissal passed");

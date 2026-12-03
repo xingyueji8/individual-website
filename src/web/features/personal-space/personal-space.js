@@ -292,7 +292,7 @@ function renderPersonalSpaceFeed(host, items) {
       const path = `/api/content/${encodeURIComponent(job.item.id)}`;
       api(androidApp ? xyjPreviewURL(path, job.item.title, true) : path, { signal: controller.signal }).then(content => {
         if (generation !== personalSpaceRenderId || !job.body.isConnected) return;
-        renderReaderBody(content.body_html, { root: job.body, content });
+        renderReaderBody(content.body_html, { root: job.body, content, signal: controller.signal });
       }).catch(error => {
         if (controller.signal.aborted || generation !== personalSpaceRenderId || !job.body.isConnected) return;
         job.body.replaceChildren(empty(error.message || "正文读取失败。"));

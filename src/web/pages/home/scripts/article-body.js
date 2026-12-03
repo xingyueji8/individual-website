@@ -142,26 +142,104 @@
       if (!dialog.open) dialog.showModal();
     }
 
+    const queuedReaderImages = new Set();
+    const loadingReaderImages = new Set();
+
+    function pumpReaderImages() {
+      const reader = document.getElementById("reader-dialog");
+      for (const task of queuedReaderImages) {
+        if (loadingReaderImages.size >= 2) break;
+        if (!task.image.isConnected) { queuedReaderImages.delete(task); continue; }
+        if (reader?.open && !reader.contains(task.image)) continue;
+        queuedReaderImages.delete(task);
+        task.start();
+      }
+    }
+
+    function observeReaderImages(root, pictures, signal) {
+      if (!pictures.length) return;
+      const tasks = new Map();
+      const observer = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          const task = tasks.get(entry.target);
+          if (!task || loadingReaderImages.has(task) || signal?.aborted) continue;
+          if (entry.isIntersecting) queuedReaderImages.add(task);
+          else queuedReaderImages.delete(task);
+        }
+        pumpReaderImages();
+      }, { root: root.closest(".reader-wrap, .content-section"), rootMargin: "160px 0px" });
+
+      for (const { image, source, srcset } of pictures) {
+        const task = { image, start() {
+          observer.unobserve(image);
+          loadingReaderImages.add(task);
+          const finish = (result) => {
+            clearTimeout(timer);
+            image.removeEventListener("load", loaded);
+            image.removeEventListener("error", failed);
+            loadingReaderImages.delete(task);
+            tasks.delete(image);
+            if (result !== "loaded") {
+              image.removeAttribute("srcset");
+              image.removeAttribute("src");
+            }
+            if (result === "failed") image.alt = "图片暂时无法加载，点击查看详情重试";
+            image.classList.toggle("reader-image-failed", result === "failed");
+            image.classList.remove("reader-image-pending");
+            pumpReaderImages();
+          };
+          const loaded = () => finish("loaded");
+          const failed = () => finish("failed");
+          const timer = setTimeout(failed, 24_000);
+          task.cancel = () => finish("cancelled");
+          image.addEventListener("load", loaded, { once: true });
+          image.addEventListener("error", failed, { once: true });
+          image.loading = "eager";
+          if (srcset) image.setAttribute("srcset", srcset);
+          if (source) image.src = source;
+        } };
+        tasks.set(image, task);
+        observer.observe(image);
+      }
+      signal?.addEventListener("abort", () => {
+        observer.disconnect();
+        for (const task of tasks.values()) queuedReaderImages.delete(task);
+        for (const task of tasks.values()) task.cancel?.();
+        tasks.clear();
+      }, { once: true });
+    }
+
     /*
      * 安全地装载文章正文，并把正文中的图片接入与照片专栏相同的大图弹窗。
      * 旧文章可能保存的是 /media/:id 原片地址，所以在节点进入页面前统一改写为
      * ?preview=1；这样游客浏览正文时只会请求压缩预览，不会误取原片。
      */
-    function renderReaderBody(html, { root = document.getElementById("reader-body"), content = state.currentContent } = {}) {
+    function renderReaderBody(html, { root = document.getElementById("reader-body"), content = state.currentContent, signal } = {}) {
+      if (signal?.aborted) return;
       const template = document.createElement("template");
       template.innerHTML = html || "<p>暂无正文。</p>";
-
+      const pictures = [];
       template.content.querySelectorAll("img").forEach((image) => {
         image.setAttribute("loading", "lazy");
-        image.setAttribute("decoding", androidApp ? "auto" : "async");
-        const source = image.getAttribute("src") || "";
+        image.setAttribute("decoding", "async");
+        let source = image.getAttribute("src") || "";
         const mediaId = mediaIdFromUrl(source);
-        if (!mediaId) return;
-        const previewUrl = new URL(source, location.href);
-        previewUrl.searchParams.delete("download");
-        previewUrl.searchParams.set("preview", "1");
-        const preview = protectedMediaUrl(`${previewUrl.pathname}${previewUrl.search}${previewUrl.hash}`);
-        image.setAttribute("src", androidApp ? xyjPreviewURL(preview, image.alt || content?.title, true) : preview);
+        if (mediaId) {
+          const previewUrl = new URL(source, location.href);
+          previewUrl.searchParams.delete("download");
+          previewUrl.searchParams.set("preview", "1");
+          source = protectedMediaUrl(`${previewUrl.pathname}${previewUrl.search}${previewUrl.hash}`);
+          if (androidApp) source = xyjPreviewURL(source, image.alt || content?.title, true);
+          image.removeAttribute("srcset");
+        }
+        const srcset = image.getAttribute("srcset") || "";
+        if (typeof IntersectionObserver === "function" && (source || srcset)) {
+          image.dataset.readerPreview = source;
+          image.removeAttribute("src");
+          image.removeAttribute("srcset");
+          image.classList.add("reader-image-pending");
+          pictures.push({ image, source, srcset });
+        } else if (source) image.setAttribute("src", source);
       });
 
       /*
@@ -183,15 +261,17 @@
       root.replaceChildren(template.content);
       enhanceArticleLinks(root);
       enhanceReaderImages(root, { content });
+      observeReaderImages(root, pictures, signal);
     }
 
     function enhanceReaderImages(root, { content = state.currentContent } = {}) {
       const images = Array.from(root.querySelectorAll("img"));
+      const mediaAccess = new Map((content?.inlineMedia || []).map(item => [item.id, item]));
       const photos = images.map((image, index) => {
-        const source = image.getAttribute("src") || image.src;
+        const source = image.dataset.readerPreview || image.getAttribute("src") || image.currentSrc || "";
         const mediaId = mediaIdFromUrl(source);
         const caption = String(image.getAttribute("alt") || image.getAttribute("title") || "").trim();
-        const access = (content?.inlineMedia || []).find(item => item.id === mediaId);
+        const access = mediaAccess.get(mediaId);
         return {
           ...(access || {}), mediaId,
           // 同一张图片可能在一篇文章出现多次，因此预览序列使用“文章 + 位置”作为唯一编号。
@@ -215,6 +295,8 @@
         const openPreview = (event) => {
           event.preventDefault();
           event.stopPropagation();
+          if (!photo.previewUrl && image.currentSrc) photo.previewUrl = photo.url = image.currentSrc;
+          if (!photo.previewUrl) return;
           openImage(photo, photos);
         };
         image.addEventListener("click", openPreview);

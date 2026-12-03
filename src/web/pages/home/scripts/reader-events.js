@@ -15,6 +15,45 @@
     });
     const imageDialog = document.getElementById("image-dialog");
     const resourceDialog = document.getElementById("resource-dialog");
+    const readerDialog = document.getElementById("reader-dialog");
+
+    function dismissReaderDialog() {
+      const visibleDialogs = document.querySelectorAll("dialog[open]");
+      const top = visibleDialogs[visibleDialogs.length - 1];
+      if (top !== imageDialog && top !== readerDialog) return false;
+      top.close();
+      return true;
+    }
+    window.xyjDismissReaderDialog = dismissReaderDialog;
+
+    let imageBackSwipe = null;
+    imageDialog.addEventListener("touchstart", (event) => {
+      imageBackSwipe = null;
+      if (event.touches.length !== 1 || event.target.closest?.("button, a")) return;
+      const { identifier, clientX, clientY } = event.touches[0];
+      const direction = clientX <= 44 ? 1 : (clientX >= window.innerWidth - 44 ? -1 : 0);
+      if (direction) imageBackSwipe = { identifier, clientX, clientY, direction };
+    }, { passive: true });
+    imageDialog.addEventListener("touchcancel", () => { imageBackSwipe = null; });
+    imageDialog.addEventListener("touchend", (event) => {
+      const start = imageBackSwipe;
+      imageBackSwipe = null;
+      if (!start || event.touches.length || !imageDialog.open) return;
+      const end = Array.from(event.changedTouches).find(touch => touch.identifier === start.identifier);
+      if (!end) return;
+      const across = (end.clientX - start.clientX) * start.direction;
+      if (across < 64 || Math.abs(end.clientY - start.clientY) > across * .55) return;
+      if (event.cancelable) event.preventDefault();
+      imageDialog.close();
+    }, { passive: false });
+    readerDialog.addEventListener("close", () => {
+      if (readerDialog.open) return;
+      const closing = readerLoad;
+      readerLoad = null;
+      closing?.controller.abort();
+      if (closing && !state.currentContent) void closeProtectedView(`content:${closing.id}`);
+      pumpReaderImages();
+    });
     function stopResourcePlayback() {
       state.videoPlaybackController?.dispose();state.videoPlaybackController=null;
       state.hlsSourceCancel?.();state.hlsSourceCancel=null;
@@ -58,6 +97,7 @@
     document.getElementById("image-preview").addEventListener("load", renderImageZoom);
     document.getElementById("image-preview").addEventListener("dragstart", (event) => event.preventDefault());
     imageDialog.addEventListener("close", () => {
+      imageBackSwipe = null;
       state.imageRequestId += 1;
       state.imageTargetIndex = state.currentImageIndex;
       clearImagePreloads();
