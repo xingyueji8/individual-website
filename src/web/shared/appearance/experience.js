@@ -59,11 +59,14 @@
     const dialog = document.createElement("dialog");
     dialog.id = "usage-guide-dialog";
     dialog.className = "notification-dialog";
+    dialog.setAttribute("aria-labelledby", "usage-guide-dialog-title");
     const shell = document.createElement("article");
     shell.className = "notification-shell";
     const toolbar = document.createElement("div");
     toolbar.className = "notification-toolbar";
-    const title = document.createElement("h2"); title.textContent = "本站使用说明";
+    const title = document.createElement("h2");
+    title.id = "usage-guide-dialog-title";
+    title.textContent = "本站使用说明";
     const close = document.createElement("button"); close.type = "button"; close.className = "btn small ghost"; close.textContent = "关闭";
     toolbar.append(title, close);
     const full = document.createElement("div"); full.className = "usage-guide-full";
@@ -79,6 +82,17 @@
     });
     close.addEventListener("click", () => dialog.close());
     dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
+  }
+
+  // Older WebViews cannot filter a backdrop. Filter the page layer only while a dialog is open.
+  if (!CSS.supports("backdrop-filter", "blur(1px)") && !CSS.supports("-webkit-backdrop-filter", "blur(1px)")) {
+    document.addEventListener("DOMContentLoaded", () => {
+      const dialogs = [...document.querySelectorAll("dialog.notification-dialog")];
+      const syncBlur = () => document.body.classList.toggle("notification-background-blurred", dialogs.some((dialog) => dialog.open));
+      const observer = new MutationObserver(syncBlur);
+      dialogs.forEach((dialog) => observer.observe(dialog, { attributes: true, attributeFilter: ["open"] }));
+      syncBlur();
+    }, { once: true });
   }
 
   async function installAccountSettings() {
