@@ -1,0 +1,29 @@
+name: Publish Android update
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/android-release.yml
+      - scripts/publish-android-release.sh
+  schedule:
+    - cron: '7,17,27,37,47,57 * * * *'
+concurrency:
+  group: xingyueji-android-release
+  cancel-in-progress: false
+permissions:
+  contents: write
+  id-token: write
+jobs:
+  publish:
+    if: github.repository == 'xingyueji8/individual-website' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash scripts/publish-android-release.sh

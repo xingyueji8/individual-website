@@ -1,6 +1,6 @@
 /** 下载、文档和视频分段播放的实际文件响应。 */
 import { contentSecurity } from "../content/permissions.js";
-import { HttpError, SECURITY_HEADERS } from "../http/responses.js";
+import { HttpError, matchesETag, SECURITY_HEADERS } from "../http/responses.js";
 import { ASSET_VARIANT_LABELS, assetCanRenderInline, normalizedMimeType } from "./formats.js";
 
 function parseByteRange(header, totalSize) {
@@ -29,6 +29,7 @@ async function assetAccessContext(request, env, asset) {
   security.requireView("asset", asset.id, { download: wantsDownload });
   return {
     wantsDownload, requireAttachment: () => security.requireView("asset", asset.id, { download: true }),
+    offlinePreview: security.permitsOfflinePreview("asset", asset.id),
   };
 }
 
@@ -75,6 +76,14 @@ export async function serveAsset(request, env, id, share = null) {
   if (wantsPoster && head.httpMetadata?.contentType) mimeType = head.httpMetadata.contentType;
   const rendersInline = !access.wantsDownload && assetCanRenderInline(asset, mimeType, { variantLabel, wantsPoster });
   if (!rendersInline) access.requireAttachment();
+  const ifMatch = request.headers.get("If-Match");
+  if (ifMatch && ifMatch !== head.httpEtag) throw new HttpError(412, "文件版本已更新");
+  const offlinePreview = access.offlinePreview && !wantsPoster;
+  if (offlinePreview && request.headers.get("X-XYJ-Preview-Revalidate") === "1" && matchesETag(request, head.httpEtag)) {
+    return new Response(null, { status: 304, headers: {
+      ...SECURITY_HEADERS, ETag: head.httpEtag, "Cache-Control": "private, no-store", "X-XYJ-Offline-Preview": "1",
+    } });
+  }
   const rangeHeader = request.headers.get("Range");
   const range = rangeHeader ? parseByteRange(rangeHeader, head.size) : null;
   if (rangeHeader && !range) {
@@ -86,8 +95,12 @@ export async function serveAsset(request, env, id, share = null) {
 
   const object = request.method === "HEAD"
     ? null
-    : await env.BUCKET.get(objectKey, range ? { range: { offset: range.offset, length: range.length } } : undefined);
+    : await env.BUCKET.get(objectKey, {
+      ...(range ? { range: { offset: range.offset, length: range.length } } : {}),
+      ...(ifMatch ? { onlyIf: { etagMatches: head.etag } } : {}),
+    });
   if (request.method !== "HEAD" && !object) throw new HttpError(404, "R2 中的文件对象不存在");
+  if (object && !("body" in object)) throw new HttpError(412, "文件版本已更新");
   const headers = new Headers(SECURITY_HEADERS);
   head.writeHttpMetadata(headers);
   // 对不能安全内联的附件隐藏用户声明的主动内容类型，阻止直接访问时执行同源脚本。
@@ -97,6 +110,10 @@ export async function serveAsset(request, env, id, share = null) {
   headers.set("Content-Length", String(range ? range.length : head.size));
   if (range) headers.set("Content-Range", `bytes ${range.start}-${range.end}/${head.size}`);
   headers.set("Cache-Control", "private, no-store");
+  if (offlinePreview) {
+    headers.set("X-XYJ-Offline-Preview", "1");
+    headers.set("X-XYJ-Preview-Type", normalizedMimeType(mimeType));
+  }
   const disposition = rendersInline ? "inline" : "attachment";
   headers.set("Content-Disposition", `${disposition}; filename*=UTF-8''${encodeURIComponent(filename)}`);
   if (rendersInline && normalizedMimeType(mimeType) === "application/pdf") {

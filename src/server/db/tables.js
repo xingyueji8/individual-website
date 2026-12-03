@@ -1,5 +1,12 @@
 /** D1 的基表和索引。旧表新增列见 structure.js。 */
 export const schemaStatements = [
+  `CREATE TABLE IF NOT EXISTS android_releases (
+    id TEXT PRIMARY KEY, bytes INTEGER NOT NULL, notes TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL CHECK(status IN ('queued','published','rejected')),
+    version_code INTEGER UNIQUE, version_name TEXT, sha256 TEXT, error TEXT,
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+  )`,
+  "CREATE UNIQUE INDEX IF NOT EXISTS idx_android_release_queue ON android_releases(status) WHERE status='queued'",
   `
   CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,

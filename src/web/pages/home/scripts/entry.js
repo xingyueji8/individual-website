@@ -6,7 +6,7 @@
     function loadBootstrap({ fresh = false } = {}) {
       if (fresh) state.bootstrapPromise = null;
       if (!state.bootstrapPromise) {
-        state.bootstrapPromise = api("/api/bootstrap").catch((error) => {
+        state.bootstrapPromise = api(androidApp && fresh ? "/api/bootstrap?appRefresh=1" : "/api/bootstrap").catch((error) => {
           state.bootstrapPromise = null;
           throw error;
         });

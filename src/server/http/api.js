@@ -27,8 +27,9 @@ import { contentSecurity, releaseContentGrants, unlockContent } from "../content
 import { shareHooks } from "../content/share-api.js";
 import { resolveShare, sharedContent, shareListing } from "../content/share-links.js";
 import { ensureSchema } from "../db/initialize.js";
+import { androidReleaseApi } from "../android/releases.js";
 import { readJson, rejectCrossSiteMutation } from "./request.js";
-import { APP_VERSION, HttpError, json } from "./responses.js";
+import { APP_VERSION, HttpError, json, versionedJson } from "./responses.js";
 import { handleAdmin } from "./studio-api.js";
 import { consumeAgentAction, ensureAgentActions } from "../integrations/agent-actions.js";
 import { askAi, askAiStream, runSiteAgent } from "../integrations/ai.js";
@@ -133,6 +134,8 @@ export async function handleApi(request, env, url, ctx) {
   }
 
   await ensureSchema(env);
+
+  if (url.pathname.startsWith("/api/android/")) return androidReleaseApi(request, env, url);
 
   if (url.pathname.startsWith("/api/shares/")) {
     if (!["GET", "HEAD"].includes(request.method)) throw new HttpError(405, "不支持的请求方法");
@@ -260,7 +263,8 @@ export async function handleApi(request, env, url, ctx) {
 
   if (url.pathname === "/api/bootstrap" && request.method === "GET") {
     await requireWebsiteVisitor(request, env);
-    return json(await publicBootstrap(request, env));
+    const data = await publicBootstrap(request, env);
+    return request.headers.get("X-XYJ-App-Catalog") === "1" ? versionedJson(request, data) : json(data);
   }
   if (url.pathname === "/api/content-unlock" && request.method === "POST") {
     await requireWebsiteVisitor(request, env);
@@ -285,9 +289,7 @@ export async function handleApi(request, env, url, ctx) {
     const content = await getPublicContent(request, env, id);
     const security = await contentSecurity(request, env);
     const cacheable = !url.searchParams.has("download") && security.permitsOfflinePreview("content", id);
-    return json(content, 200, cacheable ? {
-      "X-XYJ-Offline-Preview": "1", "ETag": `"${await sha256(JSON.stringify(content))}"`,
-    } : {});
+    return cacheable ? versionedJson(request, content, { "X-XYJ-Offline-Preview": "1" }) : json(content);
   }
   if (url.pathname === "/api/comments" && request.method === "GET") {
     await requireWebsiteVisitor(request, env);

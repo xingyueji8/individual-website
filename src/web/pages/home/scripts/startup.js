@@ -41,17 +41,21 @@
           if (initialSection.blocked) showAuthLock(initialSection.requested === "ai-helper" ? "ai" : "account");
           return;
         }
-        const [bootstrap, feedbackData] = await Promise.all([
-          loadBootstrap(),
-          api("/api/feedback").catch(() => ({ feedback: [] })),
-        ]);
+        const feedback = api("/api/feedback").catch(() => ({ feedback: [] }));
+        const [bootstrap, feedbackData] = await Promise.all([loadBootstrap(), androidApp ? null : feedback]);
         state.data = bootstrap;
-        state.publicFeedback = feedbackData.feedback || [];
+        state.publicFeedback = feedbackData?.feedback || [];
         state.siteLoaded = true;
         applySettings(); renderChangelogs(); renderPortfolio(); renderResources(); renderFeedback(); renderAccount();
         if (initialSection.target === "portfolio") playPersonalSpaceEntrance();
         if (initialSection.target !== "home") scheduleGuestSectionTrack(initialSection.target);
         if (androidApp) {
+          void feedback.then((data) => {
+            if (!state.auth.authenticated || state.auth.user?.id !== session.user?.id) return;
+            state.publicFeedback = data.feedback || [];
+            renderFeedback();
+          });
+          if (navigator.onLine) void window.xyjApplySync?.(null, false, false, false);
           const url = new URL(location.href);
           const article = url.searchParams.get("read");
           if (article && /^[a-zA-Z0-9_-]{1,80}$/.test(article)) {

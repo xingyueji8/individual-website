@@ -1,6 +1,26 @@
 /** 统一生成 HTTP 响应、安全响应头和接口错误。 */
+import { sha256 } from "../shared/crypto.js";
 
 export const APP_VERSION = "2.3.0.0";
+
+export function matchesETag(request, etag) {
+  return (request.headers.get("If-None-Match") || "").split(",").some((part) => {
+    const tag = part.trim().replace(/^W\//, "");
+    return tag === "*" || tag === etag;
+  });
+}
+
+export async function versionedJson(request, data, extras = {}) {
+  const body = JSON.stringify(data);
+  const etag = `"${await sha256(body)}"`;
+  const headers = {
+    ...SECURITY_HEADERS, ...extras, "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "private, no-store", "X-Xingyueji-Version": APP_VERSION, ETag: etag,
+  };
+  return matchesETag(request, etag)
+    ? new Response(null, { status: 304, headers })
+    : new Response(body, { headers });
+}
 
 export const SECURITY_HEADERS = {
   "X-Content-Type-Options": "nosniff",

@@ -467,6 +467,18 @@
 
       <!-- ==================== 网站公开资料设置 ==================== -->
       <section id="view-settings" class="view">
+        <form id="android-release-form" class="panel entry-background-settings" aria-labelledby="android-release-heading">
+          <h2 id="android-release-heading">App 更新</h2>
+          <p class="status">上传已签名的星月集 APK。验证通过并上传到 GitHub Releases 后，App 会在下次打开时提示用户更新。</p>
+          <div class="field"><label for="android-release-apk">APK 安装包</label><input id="android-release-apk" type="file" accept=".apk,application/vnd.android.package-archive" required></div>
+          <div class="field"><label for="android-release-notes">更新说明</label><textarea id="android-release-notes" rows="3" maxlength="2000"></textarea></div>
+          <div class="actions">
+            <button class="btn" id="android-release-submit" type="submit">发布 App 更新</button>
+            <button class="btn ghost" id="android-release-refresh" type="button">刷新发布状态</button>
+            <a class="btn ghost" id="android-release-github" hidden>查看 GitHub 版本</a>
+          </div>
+          <p class="status" id="android-release-status" role="status" aria-live="polite"></p>
+        </form>
         <form id="entry-background-form" class="panel entry-background-settings" aria-labelledby="entry-background-heading">
           <h2 id="entry-background-heading">登录／注册背景轮播</h2>
           <p class="status">登录页和注册页共用以下范围。这里只展示公开、未上锁且有预览的照片；选择背景不会改变照片或板块的权限。</p>
@@ -589,6 +601,7 @@
 <!-- @include scripts/guest-analytics.js -->
 <!-- @include scripts/users.js -->
 <!-- @include scripts/settings.js -->
+<!-- @include scripts/android-release.js -->
 <!-- @include scripts/article-image-upload.js -->
 <!-- @include scripts/photo-commands.js -->
 <!-- @include scripts/session-events.js -->

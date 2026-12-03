@@ -2,10 +2,13 @@
      * 使用说明以纯文本存进 D1：空行分段，普通换行会保留在同一段内。
      * 全程只使用 textContent 生成节点，后台内容不会被当作 HTML 执行。
      */
+    let currentUsageGuide;
     function renderUsageGuide(value) {
       const guide = document.getElementById("usage-guide");
       const content = document.getElementById("usage-guide-content");
       const text = String(value || "").replace(/\r\n?/g, "\n");
+      if (text === currentUsageGuide) return;
+      currentUsageGuide = text;
       content.replaceChildren();
       if (!text.trim()) { guide.hidden = true; return; }
 

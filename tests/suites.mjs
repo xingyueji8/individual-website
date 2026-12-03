@@ -5,6 +5,7 @@ export const suites = {
   ],
   "access": [
     "server/android-login.mjs",
+    "server/android-releases.mjs",
     "server/database-startup.mjs",
     "server/guest-mode-access.mjs",
     "server/security-boundaries.mjs"

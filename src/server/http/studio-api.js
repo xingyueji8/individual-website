@@ -1,6 +1,7 @@
 /** Studio API 的统一管理员鉴权和分发。 */
 import { adminPasswordResets } from "../accounts/password-reset.js";
 import { isAdmin, revokeAdminSession, secureCookie } from "../accounts/studio-session.js";
+import { studioAndroidRelease } from "../android/releases.js";
 import { adminComments } from "../community/comments.js";
 import { adminFeedback } from "../community/feedback.js";
 import { adminMessages } from "../community/messages.js";
@@ -67,6 +68,7 @@ export async function handleAdmin(request, env, url) {
   if (resource === "guest-analytics") return adminGuestAnalytics(request, env, url);
   if (resource === "messages") return adminMessages(request, env, id);
   if (resource === "settings") return adminSettings(request, env);
+  if (resource === "android-release" && !id) return studioAndroidRelease(request, env);
   if (resource === "entry-background" && !id) return adminEntryBackground(request, env);
   throw new HttpError(404, "后台接口不存在");
 }

@@ -122,6 +122,7 @@ function switchView(name, { record = true, force = false } = {}) {
       document.getElementById("studio-message-title").textContent = error.message;
     });
   if (name === "settings") loadEntryBackgroundSettings();
+  if (name === "settings") loadAndroidRelease();
   return true;
 }
 function studioGoBack() {

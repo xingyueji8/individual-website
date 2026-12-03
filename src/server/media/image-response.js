@@ -2,7 +2,7 @@
 import { entryBackgroundPhotos, readEntryBackgroundConfig } from "../content/background-selection.js";
 import { contentSecurity } from "../content/permissions.js";
 import { normalizedVisibility } from "../content/visibility.js";
-import { HttpError, SECURITY_HEADERS } from "../http/responses.js";
+import { HttpError, matchesETag, SECURITY_HEADERS } from "../http/responses.js";
 
 const PROTECTED_IMAGE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240"><defs><pattern id="m" width="80" height="80" patternUnits="userSpaceOnUse"><path fill="#d4d5d6" d="M0 0h80v80H0z"/><path fill="#9da3a9" d="M0 0h40v40H0zm40 40h40v40H40z"/><path fill="#b7bcc1" d="M40 0h40v40H40z"/></pattern></defs><path fill="url(#m)" d="M0 0h320v240H0z"/><rect x="132" y="102" width="56" height="48" rx="8" fill="#fff"/><path d="M143 102V90a17 17 0 0134 0v12" fill="none" stroke="#fff" stroke-width="8"/></svg>';
 
@@ -59,12 +59,17 @@ export async function serveMedia(request, env, id, share = null) {
   if (requestsOriginal) security.requireView("media", id, { download: true });
   // 下载操作永远使用 object_key；只有普通展示请求才允许读取 WebP 预览件。
   const usePreview = !requestsOriginal && Boolean(media.preview_object_key);
-  const preview = usePreview ? await env.BUCKET.get(media.preview_object_key) : null;
+  const ifMatch = request.headers.get("If-Match");
+  const metadataOnly = request.method === "HEAD" || request.headers.has("If-None-Match") || Boolean(ifMatch);
+  const load = (key) => metadataOnly ? env.BUCKET.head(key) : env.BUCKET.get(key);
+  const preview = usePreview ? await load(media.preview_object_key) : null;
   if (!requestsOriginal && !preview && !security.canDownload("media", id)) {
     return new Response(PROTECTED_IMAGE_SVG, { headers: { ...SECURITY_HEADERS, "Content-Type": "image/svg+xml", "Cache-Control": "private, no-store" } });
   }
-  const object = preview || await env.BUCKET.get(media.object_key);
+  const objectKey = preview ? media.preview_object_key : media.object_key;
+  const object = preview || await load(objectKey);
   if (!object) throw new HttpError(404, "图片文件不存在");
+  if (ifMatch && ifMatch !== object.httpEtag) throw new HttpError(412, "图片版本已更新");
   const headers = new Headers(SECURITY_HEADERS);
   object.writeHttpMetadata(headers);
   headers.set("Content-Type", preview ? "image/webp" : media.mime_type);
@@ -75,22 +80,22 @@ export async function serveMedia(request, env, id, share = null) {
     "Cache-Control",
     revalidatePreview ? "private, no-cache, must-revalidate" : "private, no-store",
   );
-  if (revalidatePreview) {
-    headers.set("Vary", "Cookie, X-Content-Grants");
-    const validator = request.headers.get("If-None-Match") || "";
-    const unchanged = validator.split(",").some(tag => tag.trim() === "*" || tag.trim().replace(/^W\//, "") === object.httpEtag);
-    // Authentication, inherited visibility and locks are checked BEFORE a 304.
-    // Revoked permissions can never revive a previously cached preview.
-    if (unchanged) return new Response(null, { status: 304, headers });
-  }
+  if (revalidatePreview) headers.set("Vary", "Cookie, X-Content-Grants");
+  const offlinePreview = !share && !isPublicBackground && security.permitsOfflinePreview("media", id);
+  if (offlinePreview) headers.set("X-XYJ-Offline-Preview", "1");
+  // Only return an unchanged response after checking inherited access and locks.
+  if ((revalidatePreview || (offlinePreview && request.headers.get("X-XYJ-Preview-Revalidate") === "1"))
+      && matchesETag(request, object.httpEtag)) return new Response(null, { status: 304, headers });
   const previewName = media.filename.replace(/\.[^.]+$/, "") + "-preview.webp";
-  if (!requestsOriginal && !share && !isPublicBackground && security.permitsOfflinePreview("media", id)) {
-    headers.set("X-XYJ-Offline-Preview", "1");
-  }
   headers.set("Content-Length", String(object.size));
   headers.set(
     "Content-Disposition",
     `${wantsDownload ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(preview ? previewName : media.filename)}`,
   );
-  return new Response(object.body, { headers });
+  if (request.method === "HEAD") return new Response(null, { headers });
+  if (!metadataOnly) return new Response(object.body, { headers });
+  const fresh = await env.BUCKET.get(objectKey, { onlyIf: { etagMatches: object.etag } });
+  if (!fresh) throw new HttpError(404, "图片文件不存在");
+  if (!("body" in fresh)) throw new HttpError(412, "图片版本已更新");
+  return new Response(fresh.body, { headers });
 }
