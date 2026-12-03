@@ -51,6 +51,7 @@
       const closing = readerLoad;
       readerLoad = null;
       closing?.controller.abort();
+      document.getElementById("reader-body").replaceChildren();
       if (closing && !state.currentContent) void closeProtectedView(`content:${closing.id}`);
       pumpReaderImages();
     });

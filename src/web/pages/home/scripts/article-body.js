@@ -167,13 +167,16 @@
           else queuedReaderImages.delete(task);
         }
         pumpReaderImages();
-      }, { root: root.closest(".reader-wrap, .content-section"), rootMargin: "160px 0px" });
+      }, { root: root.closest(".reader-scroll, .content-section"), rootMargin: "160px 0px" });
 
       for (const { image, source, srcset } of pictures) {
         const task = { image, start() {
           observer.unobserve(image);
           loadingReaderImages.add(task);
+          let finished = false;
           const finish = (result) => {
+            if (finished) return;
+            finished = true;
             clearTimeout(timer);
             image.removeEventListener("load", loaded);
             image.removeEventListener("error", failed);
@@ -183,12 +186,33 @@
               image.removeAttribute("srcset");
               image.removeAttribute("src");
             }
-            if (result === "failed") image.alt = "图片暂时无法加载，点击查看详情重试";
-            image.classList.toggle("reader-image-failed", result === "failed");
             image.classList.remove("reader-image-pending");
+            if (result === "failed") {
+              const retry = document.createElement("button");
+              retry.type = "button";
+              retry.className = "btn ghost reader-image-retry";
+              retry.textContent = "图片加载失败，点击重试";
+              retry.addEventListener("click", (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                if (signal?.aborted || !retry.isConnected) return;
+                retry.replaceWith(image);
+                image.classList.add("reader-image-pending");
+                tasks.set(image, task);
+                queuedReaderImages.add(task);
+                pumpReaderImages();
+              }, { once: true });
+              image.replaceWith(retry);
+            }
             pumpReaderImages();
           };
-          const loaded = () => finish("loaded");
+          const loaded = () => {
+            if (typeof image.decode !== "function") {
+              finish("loaded");
+              return;
+            }
+            image.decode().then(() => finish("loaded"), () => finish(image.naturalWidth ? "loaded" : "failed"));
+          };
           const failed = () => finish("failed");
           const timer = setTimeout(failed, 24_000);
           task.cancel = () => finish("cancelled");

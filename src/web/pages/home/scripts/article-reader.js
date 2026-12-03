@@ -26,7 +26,7 @@
       body.replaceChildren();
       title.textContent = "正在读取…";
       dialog.showModal();
-      dialog.querySelector(".reader-wrap").scrollTop = 0;
+      dialog.querySelector(".reader-scroll").scrollTop = 0;
 
       const path = `/api/content/${encodeURIComponent(id)}`;
       const read = () => api(androidApp ? xyjPreviewURL(path, item?.title, true) : path, { signal });

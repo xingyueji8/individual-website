@@ -13,9 +13,24 @@
       62% { opacity: .94; transform: translateY(-2px) scale(1.012); filter: blur(1px); }
       100% { opacity: 1; transform: none; filter: none; }
     }
-    .reader-dialog { width: min(900px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); }
-    .reader-wrap { max-height: calc(100dvh - 24px); overflow-y: auto; padding: clamp(22px,5vw,55px); background: var(--paper); }
+    .reader-dialog {
+      width: calc(100vw - 24px);
+      max-width: 900px;
+      max-height: calc(100vh - 24px);
+      max-height: calc(100dvh - 24px);
+    }
+    #reader-dialog > .reader-wrap {
+      display: flex;
+      flex-direction: column;
+      box-sizing: border-box;
+      max-height: inherit;
+      overflow: visible;
+      padding: clamp(22px,5vw,55px);
+      background: var(--paper);
+    }
+    .reader-scroll { min-height: 0; overflow: auto; overscroll-behavior: contain; }
     .dialog-top { display: flex; justify-content: flex-end; gap: 8px; position: sticky; top: 0; z-index: 3; }
+    .reader-wrap > .dialog-top { position: static; z-index: auto; flex: none; }
     /* 阅读弹窗顶部的下载与关闭按钮使用圆形/胶囊形透明玻璃。 */
     .icon-button {
       position: relative; isolation: isolate; overflow: hidden;
@@ -37,8 +52,30 @@
     .reader-body { font-family: var(--font-reading); font-size: 1.06rem; font-weight: 520; line-height: 2; }
     .reader-body img { display: block; max-width: 100%; height: auto; margin: 24px auto; border-radius: 12px; }
     .reader-body img.reader-image-pending,
-    .reader-body img.reader-image-failed {
-      width: 100%; min-height: 140px; background-color: var(--paper);
+    .reader-body .reader-image-retry {
+      display: block; width: 100%; min-height: 140px; background-color: var(--paper);
+    }
+    .reader-body .reader-image-retry { margin: 24px 0; white-space: normal; }
+
+    /* Keep the scrollport off transformed or translucent surfaces on touch screens. */
+    @media (max-width: 760px), (pointer: coarse) {
+      #reader-dialog { overflow: visible !important; background: var(--cream); }
+      #reader-dialog > .reader-wrap {
+        background: transparent !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+      }
+      #reader-dialog,
+      #reader-dialog > .reader-wrap,
+      #reader-dialog::backdrop,
+      #reader-dialog .reader-inline-image {
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
+        animation: none !important;
+        filter: none !important;
+        transform: none !important;
+      }
+      #reader-dialog .reader-inline-image { box-shadow: none; transition: none; }
     }
     /*
       正文图片会在 JavaScript 中变成可操作的预览入口：鼠标、键盘都能打开大图。

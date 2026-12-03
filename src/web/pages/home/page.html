@@ -463,40 +463,42 @@
     文章阅读弹窗：正文、点赞/点踩和评论对当前可见文章开放；
     两个 PDF 按钮默认 hidden，只有审核通过的登录账号才由 JavaScript 显示。
   -->
-  <dialog id="reader-dialog" class="reader-dialog">
+  <dialog id="reader-dialog" class="reader-dialog" aria-labelledby="reader-title">
     <div class="reader-wrap">
       <div class="dialog-top">
         <button id="reader-print" class="icon-button" type="button" title="下载 PDF" hidden>下载 PDF</button>
         <button class="icon-button" data-close-dialog="reader-dialog" title="关闭">✕</button>
       </div>
-      <article>
-        <header class="reader-header">
-          <p id="reader-kind" class="eyebrow"></p>
-          <h2 id="reader-title"></h2>
-          <div id="reader-meta" class="reader-meta"></div>
-        </header>
-        <div id="reader-body" class="reader-body"></div>
-        <div class="reader-actions">
-          <button id="content-like" class="btn small ghost">👍 <span>0</span></button>
-          <button id="content-dislike" class="btn small ghost">👎 <span>0</span></button>
-          <button id="content-pdf" class="btn small ghost" type="button" hidden>下载 PDF</button>
-        </div>
-      </article>
-      <section class="comments">
-        <h3>评论</h3>
-        <form id="comment-form" class="comment-form">
-          <input id="guest-name" type="hidden">
-          <div class="comment-composer">
-            <textarea id="comment-body" maxlength="1000" required placeholder="写下评论…"></textarea>
-            <button class="btn small comment-submit" type="submit">发表</button>
+      <div class="reader-scroll">
+        <article>
+          <header class="reader-header">
+            <p id="reader-kind" class="eyebrow"></p>
+            <h2 id="reader-title"></h2>
+            <div id="reader-meta" class="reader-meta"></div>
+          </header>
+          <div id="reader-body" class="reader-body"></div>
+          <div class="reader-actions">
+            <button id="content-like" class="btn small ghost">👍 <span>0</span></button>
+            <button id="content-dislike" class="btn small ghost">👎 <span>0</span></button>
+            <button id="content-pdf" class="btn small ghost" type="button" hidden>下载 PDF</button>
           </div>
-        </form>
-        <div id="comment-auth-required" class="registered-only-placeholder" hidden>
-          <strong>登录后即可评论和点赞</strong><button class="btn small" type="button" data-login-required>登录账号</button>
-        </div>
-        <p id="comment-notice" class="notice"></p>
-        <div id="comment-list"></div>
-      </section>
+        </article>
+        <section class="comments">
+          <h3>评论</h3>
+          <form id="comment-form" class="comment-form">
+            <input id="guest-name" type="hidden">
+            <div class="comment-composer">
+              <textarea id="comment-body" maxlength="1000" required placeholder="写下评论…"></textarea>
+              <button class="btn small comment-submit" type="submit">发表</button>
+            </div>
+          </form>
+          <div id="comment-auth-required" class="registered-only-placeholder" hidden>
+            <strong>登录后即可评论和点赞</strong><button class="btn small" type="button" data-login-required>登录账号</button>
+          </div>
+          <p id="comment-notice" class="notice"></p>
+          <div id="comment-list"></div>
+        </section>
+      </div>
     </div>
   </dialog>
 
