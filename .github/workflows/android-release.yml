@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/android-release.yml
       - scripts/publish-android-release.sh
+      - releases/android/latest.json
   schedule:
     - cron: '7,17,27,37,47,57 * * * *'
 concurrency:
