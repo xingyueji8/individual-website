@@ -7,7 +7,9 @@ const issuer = "https://token.actions.githubusercontent.com";
 const workerPath = "/api/android/release-worker";
 const assetPath = "/api/android/releases";
 const maxBytes = 64 * 1024 * 1024;
-const initialVersion = 6;
+const packageName = "cn.com.xingyueji.reader";
+const signingCert = "960032de5e64bd63197ef49af76d617b5e6b1e7f8cfb190f962c9e81608f70f5";
+const initialVersion = 9; // 1.5.2 is the first release signed for the reader package.
 const mime = "application/vnd.android.package-archive";
 let keys;
 
@@ -58,13 +60,13 @@ async function requireReleaseWorker(request) {
   throw new HttpError(401, "发布服务凭据无效");
 }
 
-const latest = (db) => db.prepare("SELECT * FROM android_releases WHERE status='published' ORDER BY version_code DESC LIMIT 1").first();
+const latest = (db) => db.prepare("SELECT * FROM android_releases WHERE status='published' AND version_code>? ORDER BY version_code DESC LIMIT 1").bind(initialVersion).first();
 const pending = (db) => db.prepare("SELECT id,bytes,notes FROM android_releases WHERE status='queued' LIMIT 1").first();
 const apkKey = (id) => "android-releases/" + id + ".apk";
 
 function releaseInfo(row) {
   return row ? {
-    id: row.id, versionCode: row.version_code, versionName: row.version_name,
+    id: row.id, packageName, versionCode: row.version_code, versionName: row.version_name,
     bytes: row.bytes, notes: row.notes, sha256: row.sha256, publishedAt: row.updated_at,
     downloadUrl: assetPath + "/" + row.id + "/apk",
     githubUrl: "https://github.com/" + repo + "/releases/tag/android-v" + row.version_code,
@@ -125,7 +127,8 @@ async function finishRelease(request, env, row) {
     return json({ ok: true });
   }
   const code = data.versionCode;
-  if (data.status !== "published" || !Number.isSafeInteger(code) || code <= initialVersion || code > 2_100_000_000
+  if (data.status !== "published" || data.packageName !== packageName || data.certSha256 !== signingCert
+      || !Number.isSafeInteger(code) || code <= initialVersion || code > 2_100_000_000
       || typeof data.versionName !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/.test(data.versionName)
       || typeof data.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(data.sha256) || data.bytes !== row.bytes) {
     throw new HttpError(400, "发布结果无效");
@@ -142,11 +145,24 @@ async function finishRelease(request, env, row) {
 export async function androidReleaseApi(request, env, url) {
   const { pathname } = url;
   const { method } = request;
-  if (pathname === "/api/android/update" && method === "GET") return json({ release: releaseInfo(await latest(env.DB)) });
+  if (pathname === "/api/android/update" && method === "GET") {
+    const client = url.searchParams.get("package");
+    if (client && client !== packageName) return json({ release: null });
+    const release = releaseInfo(await latest(env.DB));
+    // The old offline app and the first reader builds send identical requests.
+    if (release && !client) {
+      const notice = "适用于 1.5.2 及以上版本。1.5.1 及更早版本请忽略此提示，首次需手动安装新版星月集。";
+      release.notes = (notice + "\n\n" + release.notes).slice(0, 2000);
+    }
+    return json({ release });
+  }
   const workerRequest = pathname === workerPath || pathname.startsWith(workerPath + "/");
   if (workerRequest) await requireReleaseWorker(request);
   if (pathname === workerPath && method === "GET") {
-    return json({ pending: await pending(env.DB), latestCode: (await latest(env.DB))?.version_code || initialVersion });
+    return json({ packageName, pending: await pending(env.DB), latestCode: (await latest(env.DB))?.version_code || initialVersion });
+  }
+  if (pathname === workerPath && method === "POST") {
+    return json(await studioAndroidRelease(request, env), 201);
   }
   const route = /^\/api\/android\/(releases|release-worker)\/([a-f0-9-]{36})\/(apk|result)$/.exec(pathname);
   if (route && env.BUCKET) {

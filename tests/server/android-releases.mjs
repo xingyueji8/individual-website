@@ -29,7 +29,8 @@ const workerPath = "/api/android/release-worker";
 const studioPath = "/api/admin/android-release";
 const dispatch = (path, init) => mf.dispatchFetch(base + path, init);
 const post = (body, headers = {}) => ({ method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
-const update = async () => (await (await dispatch("/api/android/update")).json()).release;
+const packageName = "cn.com.xingyueji.reader";
+const update = async (query = "") => (await (await dispatch("/api/android/update" + query)).json()).release;
 
 try {
   assert.equal(await update(), null);
@@ -42,6 +43,7 @@ try {
     Cookie: cookie, "Content-Type": "application/vnd.android.package-archive",
     "X-Release-Notes": encodeURIComponent("本地发布测试"), "Content-Length": body.byteLength.toString(),
   } };
+  assert.equal((await dispatch(workerPath, upload)).status, 401);
   const queued = await dispatch(studioPath, upload);
   assert.equal(queued.status, 200, queued.ok ? "" : await queued.text());
   const { id } = await queued.json();
@@ -53,18 +55,33 @@ try {
   const headers = { Authorization: identity() };
   const jobs = await dispatch(workerPath, { headers });
   assert.equal(jobs.status, 200);
-  assert.equal((await jobs.json()).pending.id, id);
+  const job = await jobs.json();
+  assert.equal(job.pending.id, id);
+  assert.equal(job.packageName, packageName);
+  assert.equal(job.latestCode, 9);
   const staged = await dispatch(workerPath + "/" + id + "/apk", { headers });
   assert.deepEqual(Buffer.from(await staged.arrayBuffer()), body);
-  const result = { status: "published", versionName: "1.5.0", versionCode: 7, bytes: body.byteLength,
+  const result = { status: "published", packageName, versionName: "1.5.3", versionCode: 10,
+    certSha256: "960032de5e64bd63197ef49af76d617b5e6b1e7f8cfb190f962c9e81608f70f5", bytes: body.byteLength,
     sha256: createHash("sha256").update(body).digest("hex") };
-  assert.equal((await dispatch(workerPath + "/" + id + "/result", post({ ...result, versionCode: 6 }, headers))).status, 400);
+  for (const invalid of [{ versionCode: 9 }, { packageName: "cn.com.xingyueji.offline" }, { certSha256: "0".repeat(64) }]) {
+    assert.equal((await dispatch(workerPath + "/" + id + "/result", post({ ...result, ...invalid }, headers))).status, 400);
+  }
   assert.equal((await dispatch(workerPath + "/" + id + "/result", post(result, headers))).status, 200);
   const latest = await update();
-  assert.equal(latest.versionCode, 7);
-  assert.equal(latest.notes, "本地发布测试");
-  assert.equal(latest.githubUrl, "https://github.com/" + repo + "/releases/tag/android-v7");
+  assert.equal(latest.versionCode, 10);
+  assert.equal(latest.packageName, packageName);
+  assert.match(latest.notes, /1\.5\.1.*手动安装[\s\S]*本地发布测试/);
+  assert.equal((await update("?package=" + packageName)).notes, "本地发布测试");
+  assert.equal(await update("?package=cn.com.xingyueji.offline"), null);
+  assert.equal(latest.githubUrl, "https://github.com/" + repo + "/releases/tag/android-v10");
   assert.deepEqual(Buffer.from(await (await dispatch(latest.downloadUrl)).arrayBuffer()), body);
+  const fromGit = await dispatch(workerPath, { ...upload, headers: { ...upload.headers, ...headers, Cookie: "" } });
+  assert.equal(fromGit.status, 201);
+  const next = workerPath + "/" + (await fromGit.json()).id + "/result";
+  assert.equal((await dispatch(next, post(result, headers))).status, 409);
+  assert.equal((await dispatch(next, post({ status: "rejected" }, headers))).status, 200);
+  assert.deepEqual(await update(), latest);
   console.log("Android update queue, signed release identity, public manifest and immutable download verified");
 } finally {
   await mf.dispose();
