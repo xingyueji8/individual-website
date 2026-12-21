@@ -1,6 +1,7 @@
 /** Studio 管理员登录、Access 校验、会话签发和撤销。 */
 import { verifiedAccessEmail } from "./access-token.js";
-import { guestSessionCookie } from "./guest-session.js";
+import { getGuestSession, guestSessionCookie } from "./guest-session.js";
+import { getUserSession, STUDIO_USERNAME, USER_SESSION_COOKIE, userSessionCookie } from "./member-session.js";
 import { readJson } from "../http/request.js";
 import { HttpError, jsonWithCookies } from "../http/responses.js";
 import { randomToken, sha256, timingSafeEqualText } from "../shared/crypto.js";
@@ -89,6 +90,30 @@ export async function isAdmin(request, env) {
   return true;
 }
 
+// 登录站长账号时沿用会员会话，不签发能在退出或切换账号后继续使用的后台凭证。
+export async function requireStudioSession(request, env) {
+  if (await getGuestSession(request, env)) throw new HttpError(403, "游客无法进入后台");
+  if (getCookie(request, USER_SESSION_COOKIE)) {
+    const user = await getUserSession(request, env, false);
+    if (!user) throw new HttpError(401, "请重新登录站长账号");
+    if (user.status !== "approved" || user.username_normalized !== STUDIO_USERNAME) {
+      throw new HttpError(403, "当前账号无法进入后台");
+    }
+    const owner = await env.DB.prepare("SELECT value FROM settings WHERE key = 'owner_user_id'").first();
+    if (owner?.value && owner.value !== user.id) throw new HttpError(403, "站长绑定账号与当前账号不一致");
+    await adminAccessEmail(request, env, { required: true });
+    return { authenticated: true, viaMember: true };
+  }
+  if (!(await isAdmin(request, env))) throw new HttpError(401, "请先登录后台");
+  return { authenticated: true, viaMember: false };
+}
+
+// Android 队列通过该 Cookie 感知登录。带点的标记无法通过独立管理员凭证的格式校验。
+export function studioQueueCookie(request) {
+  if (getCookie(request, SESSION_COOKIE).startsWith("member.")) return "";
+  return secureCookie(request, "member." + randomToken(12), 30 * 24 * 60 * 60);
+}
+
 export async function revokeAdminSession(request, env) {
   const token = getCookie(request, SESSION_COOKIE);
   if (!env.DB || !/^[a-zA-Z0-9_-]{32,200}$/.test(token)) return;
@@ -101,6 +126,9 @@ export function secureCookie(_request, value, maxAge) {
 }
 
 export async function adminLogin(request, env) {
+  if (await getUserSession(request, env, false)) {
+    throw new HttpError(403, "请使用站长账号直接进入后台");
+  }
   if (!env.ADMIN_PASSWORD) throw new HttpError(503, "请先在 Cloudflare 中配置 ADMIN_PASSWORD");
   const accessEmail = await adminAccessEmail(request, env, { required: true });
   await consumeRateLimit(env, await clientRateKey(request, "admin-login"), 8, 15 * 60);
@@ -111,6 +139,7 @@ export async function adminLogin(request, env) {
   const session = await makeSession(request, env, accessEmail);
   return jsonWithCookies({ ok: true }, 200, [
     secureCookie(request, session.token, session.ttl),
+    userSessionCookie(request, "", 0),
     guestSessionCookie(request, "", 0),
     shareVisitorCookie("", 0),
   ]);

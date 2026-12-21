@@ -69,10 +69,17 @@ export async function getPublicContent(request, env, id) {
       element.removeAttribute("srcset");
     },
   }).transform(new Response(item.body_html));
+  const bodyHtml = await contentResponse.text();
+  const coverId = item.cover_media_id;
+  const coverUrl = coverId && security.canView("media", coverId) && !security.blockedLocks("media", coverId).length
+    ? `/media/${coverId}?preview=1` : null;
+  if (coverUrl && !inlineMedia.some(media => media.id === coverId)) {
+    inlineMedia.push(security.decorate("media", { id: coverId, url: coverUrl, previewUrl: coverUrl }));
+  }
   return {
     ...item,
-    body_html: await contentResponse.text(), inlineMedia, canDownload: security.canDownload("content", id),
-    coverUrl: item.cover_media_id ? `/media/${item.cover_media_id}?preview=1` : null,
+    body_html: bodyHtml, inlineMedia, canDownload: security.canDownload("content", id),
+    coverUrl,
   };
 }
 

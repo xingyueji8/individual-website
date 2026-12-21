@@ -5,7 +5,7 @@
        内容来自后台的“更新日志”；这里仅控制时间线外观。
        ========================================================= */
     .updates {
-      width: min(50%, 490px); margin-top: 54px; padding: 20px;
+      margin-top: 26px; padding: 20px;
       border: 1px solid var(--glass-line); border-radius: calc(var(--radius) + 4px);
       /* 首页唯一的大型入口按钮：用更厚的玻璃层承载更新日志预览。 */
       background:
@@ -35,9 +35,26 @@
       border: 1px solid var(--line); border-radius: var(--radius); background: rgba(255,255,255,.72);
     }
     .updates .timeline-item {
-      grid-template-columns: 1fr; gap: 10px; padding: 16px;
+      grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 14px;
       border-color: rgba(255,255,255,.72); background: rgba(255,255,255,.50);
       box-shadow: inset 0 1px 0 rgba(255,255,255,.72);
+    }
+    .updates .timeline { margin-top: 15px; grid-template-columns: minmax(0, 1fr); }
+    .updates .timeline-item > :first-child {
+      display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 0;
+    }
+    .updates .date { margin: 0 0 0 10px; }
+    #updates-preview .section-title { font-weight: 750; }
+    .updates .timeline-item h3 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .updates .timeline-item p {
+      overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical;
+      -webkit-line-clamp: 3; line-clamp: 3; line-height: 1.55;
+    }
+    .timeline-item { overflow-wrap: anywhere; }
+    @media (max-width: 430px) {
+      #updates-preview { padding: 16px; }
+      .updates-heading .section-title { font-size: 1.15rem; }
+      .updates-heading { gap: 6px; flex-wrap: wrap; }
     }
     .updates-history-toolbar { margin-bottom: 24px; }
     .version { color: var(--blue); font-weight: 800; }

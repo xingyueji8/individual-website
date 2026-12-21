@@ -5,6 +5,7 @@ import { clientMeta, getCookie } from "../shared/request-meta.js";
 import { clampText, nowIso } from "../shared/values.js";
 
 export const USER_SESSION_COOKIE = "xyj_user";
+export const STUDIO_USERNAME = "xingyueji";
 
 const USER_SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
 

@@ -1,7 +1,15 @@
 async function checkSession() {
   try {
-    await api("/api/admin/session");
-  } catch {
+    const session = await api("/api/admin/session", { cache: "no-store" });
+    if (session.viaMember) {
+      document.getElementById("logout").dataset.member = "true";
+      document.getElementById("logout").textContent = "退出账号";
+    }
+  } catch (error) {
+    if (error.status === 403) {
+      location.replace("/");
+      return;
+    }
     document.getElementById("login-shell").classList.remove("hidden");
     return;
   }

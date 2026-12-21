@@ -210,6 +210,48 @@
 }
 .night-mode-switch:is(.is-control-pressed, .control-bounce-release) .night-mode-knob::after { opacity: .015; }
 
+/* 手机、触屏和 Android 内置页面共用同一项系统偏好。 */
+.night-mode-control .theme-follow { display: none; }
+:root[data-android-app] .night-mode-control .theme-follow { display: inline-flex; }
+@media (max-width: 760px), (pointer: coarse) {
+  .night-mode-control .theme-follow { display: inline-flex; }
+}
+.night-mode-control .theme-follow {
+  position: relative;
+  z-index: 2;
+  margin: 0;
+  padding: 0 3px;
+  gap: 0;
+  min-height: 38px;
+  align-items: center;
+  cursor: pointer;
+  white-space: nowrap;
+  font: inherit;
+  font-weight: 650;
+  font-size: .8rem;
+  color: inherit;
+}
+.night-mode-control .theme-follow input[type="checkbox"] {
+  appearance: auto;
+  flex: none;
+  width: 17px;
+  height: 17px;
+  min-height: 0;
+  margin: 0 5px 0 0;
+  padding: 0;
+  accent-color: #247aae;
+}
+@media (max-width: 430px) {
+  .night-mode-control[data-theme-switch] {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px 8px;
+    padding: 6px 9px;
+    max-width: calc(100vw - 24px);
+  }
+  .night-mode-control .theme-follow { font-size: .74rem; }
+}
+
 .floating-night-mode-control {
   position: fixed;
   z-index: 80;
@@ -312,3 +354,15 @@
   .workspace a.btn,
   .home-link
 ):not(.night-mode-switch):is(.is-control-pressed, .control-bounce-release) { color: #102f38 !important; }
+
+@media (max-width: 760px) {
+  #settings .settings-grid { grid-template-columns: minmax(0, 1fr); }
+  #settings .settings-card { min-width: 0; }
+  #settings .settings-night-mode-control {
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  .night-mode-control .night-mode-label { margin-right: 5px; }
+  .night-mode-control .theme-follow { margin-left: 4px; }
+}

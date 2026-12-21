@@ -1,6 +1,7 @@
 /** Studio API 的统一管理员鉴权和分发。 */
 import { adminPasswordResets } from "../accounts/password-reset.js";
-import { isAdmin, revokeAdminSession, secureCookie } from "../accounts/studio-session.js";
+import { logoutUser } from "../accounts/member-auth.js";
+import { requireStudioSession, revokeAdminSession, secureCookie, studioQueueCookie } from "../accounts/studio-session.js";
 import { studioAndroidRelease } from "../android/releases.js";
 import { adminComments } from "../community/comments.js";
 import { adminFeedback } from "../community/feedback.js";
@@ -25,17 +26,22 @@ import { adminDashboard, adminGuestAnalytics } from "../studio/overview.js";
 import { adminUserEvents, adminUsers } from "../studio/users.js";
 
 export async function handleAdmin(request, env, url) {
-  if (!(await isAdmin(request, env))) throw new HttpError(401, "请先登录后台");
+  const session = await requireStudioSession(request, env);
   const parts = url.pathname.split("/").filter(Boolean);
   const resource = parts[2] || "";
   const id = parts[3] || "";
   const action = parts[4] || "";
   const detail = parts[5] || "";
 
-  if (resource === "session" && request.method === "GET") return { authenticated: true };
+  if (resource === "session" && request.method === "GET") {
+    const marker = session.viaMember && studioQueueCookie(request);
+    return json(session, 200, marker ? { "Set-Cookie": marker } : {});
+  }
   if (resource === "logout" && request.method === "POST") {
     await revokeAdminSession(request, env);
-    return json({ ok: true }, 200, { "Set-Cookie": secureCookie(request, "", 0) });
+    const response = session.viaMember ? await logoutUser(request, env) : json({ ok: true });
+    response.headers.append("Set-Cookie", secureCookie(request, "", 0));
+    return response;
   }
   if (resource === "dashboard" && request.method === "GET") return adminDashboard(env);
   if (resource === "sections") return adminSections(request, env, id);

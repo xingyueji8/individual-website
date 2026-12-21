@@ -5,6 +5,7 @@ import {
   getUserSession,
   publicUser,
   recordLoginEvent,
+  STUDIO_USERNAME,
   USER_SESSION_COOKIE,
   userSessionCookie,
 } from "./member-session.js";
@@ -58,7 +59,7 @@ export async function registerUser(request, env, ctx) {
 
   const existing = await env.DB.prepare("SELECT id FROM users WHERE username_normalized = ?")
     .bind(username).first();
-  if (existing) throw new HttpError(409, "该登录用户名已被使用");
+  if (existing || username === STUDIO_USERNAME) throw new HttpError(409, "该登录用户名已被使用");
 
   const id = crypto.randomUUID();
   const timestamp = nowIso();

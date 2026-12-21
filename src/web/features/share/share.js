@@ -227,6 +227,17 @@
       node("reader-meta").textContent = `发布于 ${new Date(article.published_at).toLocaleString("zh-CN")} · 更新于 ${new Date(article.updated_at).toLocaleString("zh-CN")}`;
       node("reader-body").querySelectorAll("video,audio").forEach(media => globalThis.XYJVideo?.disposeMedia(media));
       node("reader-body").innerHTML = article.body_html;
+      if (article.coverUrl) {
+        const body = node("reader-body");
+        const first = body.querySelector(":scope > img:first-child, :scope > p:first-child > img:first-child");
+        if (!first || first.getAttribute("src") !== article.coverUrl) {
+          const cover = document.createElement("img");
+          cover.alt = (article.title || "文章") + "的封面";
+          cover.decoding = "async";
+          cover.src = article.coverUrl;
+          body.prepend(cover);
+        }
+      }
       node("reader-body").querySelectorAll(".resource-embed[data-resource-id]").forEach(element => {
         const asset = state.data.assets.find(item => item.id === element.dataset.resourceId);
         if (asset) element.replaceChildren(assetCard(asset));

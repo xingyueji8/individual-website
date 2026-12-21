@@ -109,8 +109,9 @@ dialog .btn {
   transform: translateZ(0);
 }
 
-/* 使用说明固定为预览盒，点击后由完整内容弹窗承接。 */
-.usage-guide {
+/* 首页两张预览卡共用尺寸，完整内容在各自的阅读界面显示。 */
+.usage-guide,
+#updates-preview {
   width: min(760px, 100%);
   height: 260px;
   overflow: hidden;
@@ -237,3 +238,5 @@ dialog.xyj-origin-dialog.is-closing > * {
 .gallery-video-card { position: relative; background: #14242b; }
 .gallery-video-card video { width: 100%; height: 100%; display: block; object-fit: cover; pointer-events: none; }
 .gallery-video-badge { position: absolute; right: 10px; bottom: 10px; display: block; padding: 5px 9px; border-radius: 999px; color: white; background: rgba(14,31,39,.70); font-size: .72rem; pointer-events:none; }
+
+.studio-link[hidden] { display: none !important; }

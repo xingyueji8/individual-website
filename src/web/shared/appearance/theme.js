@@ -1,10 +1,4 @@
-/*
- * 星月集夜览模式开关
- * ------------------------------------------------------------------
- * 全站只保留 light / dark 两种手动状态。旧版本保存的“跟随系统”或
- * “定时夜览”会在首次加载时解析为当下实际主题，再迁移为新的固定状态，
- * 因此升级后不会突然换色，也不会继续受到旧定时器影响。
- */
+/* 夜览偏好可选 light、dark 或 system。data-theme 只保存当前实际配色。 */
 (function initializeXingyuejiTheme() {
   "use strict";
 
@@ -43,8 +37,7 @@
   }
 
   function normalizePreference(value) {
-    if (value === "dark" || value === "light") return value;
-    if (value === "system") return systemDark.matches ? "dark" : "light";
+    if (value === "dark" || value === "light" || value === "system") return value;
     if (value === "scheduled") return legacyScheduledTheme();
     return root.dataset.themeDefault === "dark" ? "dark" : "light";
   }
@@ -52,7 +45,8 @@
   function readSavedPreference() {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
-      return { preference: normalizePreference(saved), migrated: Boolean(saved && saved !== "light" && saved !== "dark") };
+      const preference = normalizePreference(saved);
+      return { preference, migrated: saved !== null && saved !== preference };
     } catch {
       return { preference: normalizePreference(null), migrated: false };
     }
@@ -60,6 +54,9 @@
 
   function updateControls(theme) {
     const enabled = theme === "dark";
+    document.querySelectorAll("[data-theme-follow]").forEach((input) => {
+      input.checked = root.dataset.themePreference === "system";
+    });
     document.querySelectorAll("[data-theme-switch]").forEach((control) => {
       control.classList.toggle("is-on", enabled);
       control.dataset.themeState = enabled ? "on" : "off";
@@ -71,29 +68,38 @@
     });
   }
 
-  function apply(preference, options = {}) {
-    const resolved = normalizePreference(preference);
-    root.dataset.themePreference = resolved;
+  function apply(value, options = {}) {
+    const preference = normalizePreference(value);
+    const resolved = preference === "system" ? (systemDark.matches ? "dark" : "light") : preference;
+    root.dataset.themePreference = preference;
     root.dataset.theme = resolved;
     root.style.colorScheme = resolved;
 
     if (options.persist) {
-      try { localStorage.setItem(STORAGE_KEY, resolved); } catch { /* 隐私模式可能禁止写入。 */ }
+      try { localStorage.setItem(STORAGE_KEY, preference); } catch { /* 隐私模式可能禁止写入。 */ }
     }
     updateControls(resolved);
     if (options.announce !== false) {
       window.dispatchEvent(new CustomEvent("xyjthemechange", {
-        detail: { preference: resolved, resolved },
+        detail: { preference, resolved },
       }));
     }
-    return { preference: resolved, resolved };
+    return { preference, resolved };
   }
 
   function installControls() {
     root.dataset.themeReady = "true";
-    updateControls(root.dataset.theme || "light");
+    updateControls(root.dataset.theme);
+    document.querySelectorAll("[data-theme-follow]").forEach((input) => {
+      input.addEventListener("change", () => {
+        apply(input.checked ? "system" : root.dataset.theme, { persist: true });
+      });
+    });
     document.querySelectorAll("[data-theme-switch-button]").forEach((button) => {
-      button.addEventListener("click", () => {
+      button.addEventListener("click", (event) => {
+        if (event.isTrusted && typeof device.vibrate === "function") {
+          try { device.vibrate(18); } catch { /* 设备关闭触感时仍可切换配色。 */ }
+        }
         apply(root.dataset.theme === "dark" ? "light" : "dark", { persist: true });
       });
     });
@@ -101,10 +107,15 @@
 
   const initial = readSavedPreference();
   apply(initial.preference, { announce: false, persist: initial.migrated });
+  function refreshSystemTheme() {
+    if (root.dataset.themePreference === "system") apply("system");
+  }
+  if (systemDark.addEventListener) systemDark.addEventListener("change", refreshSystemTheme);
+  else if (systemDark.addListener) systemDark.addListener(refreshSystemTheme);
+  window.addEventListener("pageshow", refreshSystemTheme);
   window.addEventListener("storage", (event) => {
     if (event.key !== STORAGE_KEY) return;
-    const next = normalizePreference(event.newValue);
-    apply(next, { announce: true, persist: event.newValue !== next });
+    apply(event.newValue);
   });
   document.addEventListener("DOMContentLoaded", installControls, { once: true });
 

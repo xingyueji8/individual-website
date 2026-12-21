@@ -190,6 +190,21 @@ try {
   const guestCookie = cookieValue(guestResponse, "xyj_guest");
   const mixedCookies = `${adminCookie}; ${guestCookie}`;
 
+  const studioSession = (Cookie) => request("/api/admin/session", { headers: { Cookie } });
+  assert.equal((await studioSession(userCookie)).status, 403);
+  assert.equal((await studioSession(userCookie + "; " + adminCookie)).status, 403);
+  const setAccount = (name) => db.prepare("UPDATE users SET username=?, username_normalized=? WHERE id=?")
+    .bind(name, name, registeredUser.id).run();
+  await setAccount("xingyueji");
+  const ownerStudio = await studioSession(userCookie);
+  assert.equal(ownerStudio.status, 200);
+  assert.equal((await ownerStudio.json()).viaMember, true);
+  const queueMarker = cookieValue(ownerStudio, "xyj_admin");
+  assert.equal((await studioSession(queueMarker)).status, 401);
+  assert.equal((await studioSession(userCookie + "; " + guestCookie)).status, 403);
+  await setAccount("access_user");
+  assert.equal((await studioSession(userCookie + "; " + queueMarker)).status, 403);
+
   const guestBootstrap = await request("/api/bootstrap", { headers: { Cookie: guestCookie } });
   assert.equal(guestBootstrap.status, 200);
   const guestBootstrapData = await guestBootstrap.json();

@@ -42,13 +42,14 @@
 </head>
 <body>
   <!-- ==================== 后台登录界面 ==================== -->
-  <section id="login-shell" class="login-shell">
+  <section id="login-shell" class="login-shell hidden">
     <div class="night-mode-control floating-night-mode-control studio-login-night-mode-control" data-theme-switch>
       <span id="studio-login-night-mode-label" class="night-mode-label">夜览模式</span>
       <button class="night-mode-switch" type="button" role="switch" aria-checked="false" aria-labelledby="studio-login-night-mode-label" data-theme-switch-button>
         <span class="night-mode-fill" aria-hidden="true"></span>
         <span class="night-mode-knob" aria-hidden="true"></span>
       </button>
+      <label class="theme-follow"><input type="checkbox" data-theme-follow><span>跟随系统</span></label>
     </div>
     <form id="login-form" class="login-card">
       <div class="login-brand">
@@ -102,6 +103,7 @@
               <span class="night-mode-fill" aria-hidden="true"></span>
               <span class="night-mode-knob" aria-hidden="true"></span>
             </button>
+            <label class="theme-follow"><input type="checkbox" data-theme-follow><span>跟随系统</span></label>
           </div>
           <!-- 顶部预览入口同样使用当前标签页，保持两个返回入口的行为一致。 -->
           <button id="stop-all-uploads" class="btn small danger" type="button" data-stop-uploads disabled>停止全部上传</button>

@@ -242,6 +242,17 @@
       if (signal?.aborted) return;
       const template = document.createElement("template");
       template.innerHTML = html || "<p>暂无正文。</p>";
+      if (root.id === "reader-body" && content && content.coverUrl && !content.locked) {
+        const coverId = mediaIdFromUrl(content.coverUrl);
+        const lead = template.content.firstElementChild;
+        const first = lead && (lead.tagName === "IMG" ? lead : lead.querySelector("img:first-child"));
+        if (coverId && (!first || mediaIdFromUrl(first.getAttribute("src")) !== coverId)) {
+          const cover = template.content.ownerDocument.createElement("img");
+          cover.alt = (content.title || "文章") + "的封面";
+          cover.setAttribute("src", content.coverUrl);
+          template.content.prepend(cover);
+        }
+      }
       const pictures = [];
       template.content.querySelectorAll("img").forEach((image) => {
         image.setAttribute("loading", "lazy");

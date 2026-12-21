@@ -1,6 +1,10 @@
     /* ---------- 07. 普通用户账户状态、昵称和密码。 ---------- */
     function renderAccount() {
       const user = state.auth.user;
+      const studioLink = document.querySelector(".studio-link");
+      if (studioLink) {
+        studioLink.hidden = !(state.auth.authenticated && user && user.status === "approved" && user.username === "xingyueji");
+      }
       const navButton = document.getElementById("account-nav-button");
       const navLabel = document.getElementById("account-nav-label");
       // “设置”对游客也可见，登录后在同一板块内增加账号管理。

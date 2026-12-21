@@ -105,6 +105,13 @@ assert.equal(versioned.downloadUrl, "");
 // Article insertion configures lazy decoding before nodes enter the document.
 context.enhanceArticleLinks = () => {};
 run(html.slice(html.indexOf("    const queuedReaderImages ="), html.indexOf("    const IMAGE_ZOOM_MIN")));
+run(`renderReaderBody('<p>正文</p>', {content:{id:'article',coverUrl:'/media/cover?preview=1'}})`);
+const cover = document.querySelector("#reader-body").firstElementChild;
+assert.equal(cover.tagName, "IMG");
+assert.equal(cover.getAttribute("role"), "button");
+assert.equal(cover.nextElementSibling.textContent, "正文");
+run(`renderReaderBody('<p><img src="/media/cover"></p>', {content:{id:'article',coverUrl:'/media/cover?preview=1'}})`);
+assert.equal(document.querySelectorAll("#reader-body img").length, 1);
 run(`renderReaderBody('<img src="/media/versioned" alt="test">',{content:{id:'article',inlineMedia:[]}})`);
 const inline = document.querySelector("#reader-body img");
 assert.equal(inline.getAttribute("loading"), "lazy");

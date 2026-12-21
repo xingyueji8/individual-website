@@ -166,6 +166,15 @@ const themeButton = {
   setAttribute(name, value) { this.attributes[name] = value; },
   addEventListener(name, listener) { this.listeners[name] = listener; },
 };
+const followSystem = {
+  checked: false,
+  addEventListener(name, handler) { this[name] = handler; },
+};
+const systemDark = {
+  matches: true,
+  addEventListener(name, handler) { this[name] = handler; },
+};
+const pulses = [];
 const storedTheme = new Map([["xyj_theme_preference", "system"]]);
 const documentListeners = {};
 const windowListeners = {};
@@ -173,6 +182,7 @@ const themeRoot = { dataset: {}, style: {} };
 const themeDocument = {
   documentElement: themeRoot,
   querySelectorAll(selector) {
+    if (selector === "[data-theme-follow]") return [followSystem];
     if (selector === "[data-theme-switch]") return [themeControl];
     if (selector === "[data-theme-switch-button]") return [themeButton];
     return [];
@@ -180,12 +190,13 @@ const themeDocument = {
   addEventListener(name, listener) { documentListeners[name] = listener; },
 };
 const themeWindow = {
-  matchMedia: () => ({ matches: true }),
+  matchMedia: () => systemDark,
   addEventListener(name, listener) { windowListeners[name] = listener; },
   dispatchEvent() {},
 };
 runInNewContext(theme, {
   window: themeWindow,
+  navigator: { vibrate: ms => pulses.push(ms) },
   document: themeDocument,
   localStorage: {
     getItem: (key) => storedTheme.get(key) ?? null,
@@ -200,14 +211,36 @@ runInNewContext(theme, {
   Set,
 });
 assert.equal(themeRoot.dataset.theme, "dark", "legacy system preference must resolve before first paint");
-assert.equal(storedTheme.get("xyj_theme_preference"), "dark", "legacy preference must migrate to the binary state");
+assert.equal(storedTheme.get("xyj_theme_preference"), "system", "keep the system preference across restarts");
 documentListeners.DOMContentLoaded();
 assert.equal(themeButton.attributes["aria-checked"], "true");
 assert.ok(themeButton.classList.contains("is-on"));
-themeButton.listeners.click();
+assert.equal(followSystem.checked, true);
+systemDark.matches = false;
+systemDark.change();
+assert.equal(themeRoot.dataset.theme, "light");
+assert.equal(themeRoot.dataset.themePreference, "system");
+assert.equal(themeButton.attributes["aria-checked"], "false");
+systemDark.matches = true;
+systemDark.change();
+assert.deepEqual(pulses, []);
+themeButton.listeners.click({ isTrusted: true });
+assert.deepEqual(pulses, [18]);
 assert.equal(themeRoot.dataset.theme, "light");
 assert.equal(storedTheme.get("xyj_theme_preference"), "light");
+assert.equal(followSystem.checked, false);
+systemDark.change();
+assert.equal(themeRoot.dataset.theme, "light", "a manual override ignores system changes");
+followSystem.checked = true;
+followSystem.change();
+assert.equal(themeRoot.dataset.theme, "dark");
+assert.equal(storedTheme.get("xyj_theme_preference"), "system");
+followSystem.checked = false;
+followSystem.change();
+assert.equal(storedTheme.get("xyj_theme_preference"), "dark");
+windowListeners.storage({ key: "xyj_theme_preference", newValue: "light" });
 assert.equal(themeButton.attributes["aria-checked"], "false");
+assert.deepEqual(pulses, [18], "only deliberate switch clicks should vibrate");
 
 for (const [path, html] of pages) {
   const inlineScripts = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)]
@@ -222,7 +255,7 @@ for (const [path, html] of pages) {
   assert.match(html, /data-theme-switch-button/, `${path} must connect the switch to theme.js`);
   assert.doesNotMatch(html, /data-theme-(?:toggle|choice|menu|picker|schedule)/, `${path} must not retain the old theme menu`);
   assert.doesNotMatch(html, />白天模式</, `${path} must not expose a separate light-mode choice`);
-  assert.doesNotMatch(html, />跟随系统</, `${path} must not expose the old system choice`);
+  assert.match(html, /data-theme-follow/, `${path} must offer system mode on mobile`);
   assert.doesNotMatch(html, />定时夜览</, `${path} must not expose the old schedule choice`);
 
   assert.match(html, /const reboundTimers = new WeakMap\(\)/, `${path} must guard repeated rebounds`);

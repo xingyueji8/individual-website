@@ -18,6 +18,12 @@ document
   .querySelectorAll(".side-nav button")
   .forEach((b) => b.addEventListener("click", () => switchView(b.dataset.view)));
 document.getElementById("logout").addEventListener("click", async () => {
+  const member = document.getElementById("logout").dataset.member === "true";
+  if (member && document.documentElement.hasAttribute("data-android-app")) {
+    location.href = "/__android/sign-out";
+    return;
+  }
   await api("/api/admin/logout", { method: "POST" });
-  location.reload();
+  if (member) location.replace("/");
+  else location.reload();
 });

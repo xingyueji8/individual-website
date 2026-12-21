@@ -281,7 +281,9 @@ export async function sharedContent(request, env, share, id, hooks) {
       }
     },
   }).transform(new Response(hooks.sanitize(item.body_html)));
-  return { ...item, body_html: await rewritten.text(), canDownload: share.allowDownload };
+  const coverId = share.records.get(key("content", id))?.cover_media_id;
+  const coverUrl = coverId && share.has("media", coverId) ? prefix + "/media/" + coverId + "?preview=1" : null;
+  return { ...item, coverUrl, body_html: await rewritten.text(), canDownload: share.allowDownload };
 }
 
 export async function shareListing(env, share) {

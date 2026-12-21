@@ -85,6 +85,7 @@
         <span class="night-mode-fill" aria-hidden="true"></span>
         <span class="night-mode-knob" aria-hidden="true"></span>
       </button>
+      <label class="theme-follow"><input type="checkbox" data-theme-follow><span>跟随系统</span></label>
     </div>
     <div class="entry-card">
       <h1 id="entry-title">欢迎来到星月集</h1>
@@ -152,7 +153,7 @@
         <button id="account-nav-button" data-section="settings" title="设置"><span class="nav-icon nav-icon-glyph" aria-hidden="true">⚙</span><span id="account-nav-label" class="nav-label">设置</span></button>
       </nav>
       <div class="sidebar-note">
-        <a class="studio-link" href="/studio">站长后台</a>
+        <a class="studio-link" href="/studio" hidden>站长后台</a>
         <!-- #site-version 会读取后台设置；新增/修改最新更新日志时会自动同步。 -->
         <br><small id="site-version">网站版本 v2.2.0.0</small>
       </div>
@@ -173,8 +174,8 @@
             <!-- 正文由 Studio → 网站设置 → 本站使用说明读取，HTML 不再保存具体内容。 -->
             <div id="usage-guide-content"></div>
           </div>
-          <div id="updates-preview" class="updates" role="button" tabindex="0" aria-label="查看往期版本更新说明">
-            <div class="updates-heading"><h2 class="section-title">版本更新说明</h2><span class="updates-more">查看往期 →</span></div>
+          <div id="updates-preview" class="updates" role="button" tabindex="0" aria-label="查看全部版本更新说明">
+            <div class="updates-heading"><h2 class="section-title">版本更新说明</h2><span class="updates-more">查看全部 →</span></div>
             <!-- 主页只显示最新一条；点击整个框后进入下一级页面查看完整历史。 -->
             <div id="timeline" class="timeline"><p class="loading">正在读取更新记录…</p></div>
           </div>
@@ -342,6 +343,7 @@
                   <span class="night-mode-fill" aria-hidden="true"></span>
                   <span class="night-mode-knob" aria-hidden="true"></span>
                 </button>
+                <label class="theme-follow"><input type="checkbox" data-theme-follow><span>跟随系统</span></label>
               </div>
               <div class="settings-install-slot" data-install-app-container hidden>
                 <button id="install-app-button" class="sidebar-install-button" type="button" title="创建桌面访问" data-install-app hidden>
