@@ -75,7 +75,7 @@ async function snapshotUploadPhoto(file, signal) {
   return { file: new File([bytes], file.name, { type: photoMimeType(file), lastModified: file.lastModified }), hash };
 }
 async function postStudioPhoto(file, fields, { signal, scope = "section", requiredPreview = true, confirmDuplicate = false } = {}) {
-  const batch = signal ? null : beginStudioUploadBatch(); signal ||= batch.signal;
+  const batch = signal ? null : beginStudioUploadBatch(); if (!signal) signal = batch.signal;
   const job = createUploadJob(file, scope);
   const token = crypto.randomUUID(); job.setSessionId(token);
   let submitted = false;
@@ -95,6 +95,10 @@ async function postStudioPhoto(file, fields, { signal, scope = "section", requir
         if (prepared?.preview && prepared?.mosaic) {
           form.append("preview", prepared.preview, "preview.webp"); form.append("mosaic", prepared.mosaic, "mosaic.webp");
         } else await appendCompressedPreview(form, snapshot.file, { required: requiredPreview || isHeicPhoto(file) });
+        if (globalThis.preservePhotoHDR && form.has("preview")) {
+          const preview = await globalThis.preservePhotoHDR(snapshot.file, form.get("preview"));
+          form.set("preview", preview, preview.name);
+        }
         uploadAborted(controller.signal); break;
       } catch (error) {
         job.throwIfStopped(); uploadAborted(signal);
@@ -174,7 +178,7 @@ function stopPhotoThumbnails() {
 function observePhotoThumbnail(entry) {
   if (isHeicPhoto(entry.file)) return; // Avoid a synchronous HEIC conversion while choosing files.
   if (typeof IntersectionObserver === "function") {
-    photoThumbnailObserver ||= new IntersectionObserver(records => {
+    if (!photoThumbnailObserver) photoThumbnailObserver = new IntersectionObserver(records => {
       for (const record of records) {
         const selected = photoSelection.find(item => item.node === record.target);
         if (selected && record.isIntersecting) queuePhotoThumbnail(selected);

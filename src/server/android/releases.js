@@ -1,3 +1,4 @@
+import uiUpdate from "./ui-update.js";
 import { readJson } from "../http/request.js";
 import { HttpError, json, SECURITY_HEADERS } from "../http/responses.js";
 
@@ -145,6 +146,12 @@ async function finishRelease(request, env, row) {
 export async function androidReleaseApi(request, env, url) {
   const { pathname } = url;
   const { method } = request;
+  if (pathname === "/api/android/ui" && method === "GET") {
+    const base = Number(url.searchParams.get("base"));
+    const since = Number(url.searchParams.get("since") || 0);
+    const available = uiUpdate && base === uiUpdate.base && since < uiUpdate.revision;
+    return json({ update: available ? uiUpdate.envelope : null });
+  }
   if (pathname === "/api/android/update" && method === "GET") {
     const client = url.searchParams.get("package");
     if (client && client !== packageName) return json({ release: null });

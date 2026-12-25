@@ -15,7 +15,8 @@ async function backfillMediaPreview(item, control) {
       type: item.mime_type || originalBlob.type
     });
     control.textContent = "正在压缩…";
-    const preview = await createCompressedPreview(originalFile);
+    let preview = await createCompressedPreview(originalFile);
+    if (globalThis.preservePhotoHDR) preview = await globalThis.preservePhotoHDR(originalFile, preview);
     const form = new FormData();
     form.append("preview", preview, preview.name);
     control.textContent = "正在保存…";

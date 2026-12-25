@@ -1,4 +1,5 @@
 /** 从 R2 输出图片预览、原图或锁定占位图。 */
+import { hdrInfo } from "./hdr.js";
 import { entryBackgroundPhotos, readEntryBackgroundConfig } from "../content/background-selection.js";
 import { contentSecurity } from "../content/permissions.js";
 import { normalizedVisibility } from "../content/visibility.js";
@@ -57,7 +58,11 @@ export async function serveMedia(request, env, id, share = null) {
   // requireView already checks the complete ancestor graph and selected users.
   // 公开查看不等于公开下载，读取原片仍须满足全部下载限制。
   if (requestsOriginal) security.requireView("media", id, { download: true });
-  // 下载操作永远使用 object_key；只有普通展示请求才允许读取 WebP 预览件。
+  const hdrPreview = media.preview_object_key?.endsWith(".hdr.jpg") || false;
+  if (request.method === "GET" && !requestsOriginal && !isPublicBackground && params.get("hdr") === "1") {
+    return hdrInfo(env.BUCKET, media.object_key, { original: security.canDownload("media", id), hdrPreview });
+  }
+  // 下载和有权限的原片展示始终取 object_key。
   const usePreview = !requestsOriginal && Boolean(media.preview_object_key);
   const ifMatch = request.headers.get("If-Match");
   const metadataOnly = request.method === "HEAD" || request.headers.has("If-None-Match") || Boolean(ifMatch);
@@ -72,7 +77,7 @@ export async function serveMedia(request, env, id, share = null) {
   if (ifMatch && ifMatch !== object.httpEtag) throw new HttpError(412, "图片版本已更新");
   const headers = new Headers(SECURITY_HEADERS);
   object.writeHttpMetadata(headers);
-  headers.set("Content-Type", preview ? "image/webp" : media.mime_type);
+  headers.set("Content-Type", preview ? (hdrPreview ? "image/jpeg" : "image/webp") : media.mime_type);
   headers.set("ETag", object.httpEtag);
   const revalidatePreview = preview && !share && !isPublicBackground &&
     !security.chain("media", id).some(node => security.locks.has(`${node.targetKind}:${node.id}`));
@@ -86,7 +91,7 @@ export async function serveMedia(request, env, id, share = null) {
   // Only return an unchanged response after checking inherited access and locks.
   if ((revalidatePreview || (offlinePreview && request.headers.get("X-XYJ-Preview-Revalidate") === "1"))
       && matchesETag(request, object.httpEtag)) return new Response(null, { status: 304, headers });
-  const previewName = media.filename.replace(/\.[^.]+$/, "") + "-preview.webp";
+  const previewName = media.filename.replace(/\.[^.]+$/, "") + (hdrPreview ? "-preview.jpg" : "-preview.webp");
   headers.set("Content-Length", String(object.size));
   headers.set(
     "Content-Disposition",

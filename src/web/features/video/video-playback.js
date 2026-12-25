@@ -15,7 +15,7 @@
   }
   function preferredVariant(variants) {
     const available = videoVariants(variants);
-    return available.filter(item => parseInt(item.label) <= qualityLimit()).at(-1) || available[0] || null;
+    return available.filter(item => parseInt(item.label) <= qualityLimit()).slice(-1)[0] || available[0] || null;
   }
   function hlsConfig() {
     const constrained = constrainedDevice();
@@ -64,7 +64,7 @@
     };
     const start = () => { if (!finished && timer === null) { reset(); timer = setInterval(sample, 1500); } };
     const playing = () => { reset(); start(); };
-    const waiting = () => { start(); waitingAt ||= Date.now(); };
+    const waiting = () => { start(); if (!waitingAt) waitingAt = Date.now(); };
     video.addEventListener("play", start); video.addEventListener("playing", playing); video.addEventListener("pause", stop);
     video.addEventListener("waiting", waiting); video.addEventListener("stalled", waiting);
     video.addEventListener("ended", stop); video.addEventListener("seeking", reset); video.addEventListener("seeked", reset);
@@ -89,7 +89,8 @@
     const original = { url: originalUrl, label: "原始文件", height: Infinity, hls: false };
     const prepared = versions.map(item => ({ ...item, height: parseInt(item.label), hls: false }));
     const best = prepared.find(item => item.url === preferredVariant(versions)?.url) || (originalUrl ? original : prepared[0]);
-    const automaticSource = streamUrl ? { url: streamUrl, label: "自动画质", height: Infinity, hls: true } : best;
+    const standardSource = streamUrl ? { url: streamUrl, label: "自动画质", height: Infinity, hls: true } : best;
+    let automaticSource = standardSource;
     let current = null, automatic = true, disposed = false, generation = 0, stopHealth = null, restore = null, pendingPosition = null, switching = false, wantsPlayback = false, intentEpoch = 0, sourceNotice = "";
     const failed = new Set(), unsupported = new Set();
     video.preload = preload; video.playsInline = true;
@@ -139,7 +140,12 @@
       }
       const sourceFailed = reason === "source-error" || reason === "unsupported-video";
       if (sourceFailed) failed.add(current.url);
-      const lower = current.hls ? (prepared.length ? best : null) : prepared.filter(item => item.height < current.height && !failed.has(item.url)).at(-1);
+      const lower = current.hls ? (prepared.length ? best : null) : prepared.filter(item => item.height < current.height && !failed.has(item.url)).slice(-1)[0];
+      // A device can report HDR while lacking a decoder for this camera codec.
+      if (current === original && automaticSource === original && standardSource !== original) {
+        automaticSource = standardSource;
+        if (!failed.has(standardSource.url)) return change(standardSource, { auto: true });
+      }
       const candidate = lower && !failed.has(lower.url) ? lower : sourceFailed ? [...prepared].reverse().find(item => !failed.has(item.url)) || (originalUrl && !failed.has(originalUrl) ? original : null) : null;
       if (!candidate || candidate.url === current.url) {
         if (reason === "unsupported-video") {
@@ -178,7 +184,13 @@
     video.addEventListener("play", play); video.addEventListener("pause", pause); video.addEventListener("ended", pause);
     video.addEventListener("error", error); video.addEventListener("xyj-video-source-error", error);
     for (const event of ["loadedmetadata", "loadeddata", "canplay"]) video.addEventListener(event, picture);
-    controller.ready = change(automaticSource, { auto: true }); return controller;
+    const probe = originalUrl && standardSource !== original && globalThis.XYJHDR?.video(originalUrl);
+    controller.ready = probe ? probe.then(info => {
+      if (disposed || generation !== 0) return;
+      if (info?.format) automaticSource = original;
+      return change(automaticSource, { auto: true });
+    }) : change(automaticSource, { auto: true });
+    return controller;
   }
   function previewControls(video, { originalUrl, variants = [] } = {}) {
     const controls = document.createElement("div"); controls.className = "video-quality-controls";

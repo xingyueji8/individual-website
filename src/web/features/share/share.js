@@ -7,6 +7,8 @@
   const imagePreview = { photos: [], index: 0, generation: 0 };
   const imageDialog = node("share-image-dialog");
   function clearImagePreview() {
+    globalThis.XYJHDR?.clear();
+    node("share-image-download").removeAttribute("href");
     imagePreview.generation++;
     imagePreview.photos = [];
     const image = node("share-image-preview");
@@ -36,6 +38,11 @@
     };
     image.alt = photo.caption || "文章图片";
     image.src = photo.url;
+    const download = node("share-image-download");
+    download.hidden = !state.data.canDownload || !photo.downloadUrl;
+    if (download.hidden) download.removeAttribute("href");
+    else download.href = photo.downloadUrl;
+    globalThis.XYJHDR?.photo(photo.url, true);
     node("share-image-caption").textContent = `${index + 1} / ${imagePreview.photos.length}${photo.caption ? ` · ${photo.caption}` : ""}`;
     node("share-image-previous").hidden = node("share-image-next").hidden = imagePreview.photos.length < 2;
     node("share-image-previous").disabled = index === 0;
@@ -186,11 +193,22 @@
       const open = document.createElement("button"); open.type = "button"; open.textContent = "浏览文章";
       open.addEventListener("click", () => openArticle(article.id)); actions.append(open); host.append(item);
     }
-    for (const photo of data.media.filter(item => item.role === "item" && includes(item))) {
+    const gallery = data.media.filter(item => item.role === "item" && includes(item));
+    for (const [index, photo] of gallery.entries()) {
       const { item, actions } = card(photo.title); const image = document.createElement("img");
       image.src = photo.url; image.alt = photo.title; image.loading = "lazy"; item.prepend(image);
       if (data.kind === "media") item.classList.add("single-image");
-      const preview = scopedLink("浏览大图", photo.url); preview.target = "_blank"; preview.rel = "noopener";
+      const preview = document.createElement("button");
+      preview.type = "button"; preview.textContent = "浏览大图";
+      const view = () => {
+        if (state.data !== data || !image.isConnected) return;
+        imagePreview.photos = gallery.map(photo => ({ ...photo, caption: photo.title }));
+        showImagePreview(index);
+        if (!imageDialog.open) imageDialog.showModal();
+      };
+      image.style.cursor = "zoom-in";
+      image.addEventListener("click", view);
+      preview.addEventListener("click", view);
       actions.append(preview);
       if (data.canDownload && photo.downloadUrl) actions.append(scopedLink("下载原图", photo.downloadUrl)); host.append(item);
     }

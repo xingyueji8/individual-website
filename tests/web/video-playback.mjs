@@ -4,9 +4,9 @@ import { readFile } from "node:fs/promises";
 
 const script = await readFile("dist/public/video-playback.js", "utf8");
 const flush = async () => { for (let i=0;i<8;i++) await Promise.resolve(); };
-function fixture() {
+function fixture(hdr) {
   let now=1000,id=0;const timers=new Map(),classes=new Set();
-  const context=vm.createContext({navigator:{userAgent:"Android",deviceMemory:4},document:{hidden:false,body:{classList:{toggle(name,on){if(on)classes.add(name);else classes.delete(name)}}}},
+  const context=vm.createContext({XYJHDR:hdr,navigator:{userAgent:"Android",deviceMemory:4},document:{hidden:false,body:{classList:{toggle(name,on){if(on)classes.add(name);else classes.delete(name)}}}},
     Date:{now:()=>now},setInterval(callback){timers.set(++id,callback);return id},clearInterval(id){timers.delete(id)},matchMedia:()=>({matches:false})});
   vm.runInContext(script,context);
   return { policy:context.XYJVideo,timers,classes,async tick(ms=1500){now+=ms;for(const callback of [...timers.values()])callback();await flush()} };
@@ -122,3 +122,28 @@ const b=fixture(),buffered=new Video();buffered.getVideoPlaybackQuality=undefine
 const frozen=b.policy.attachPlayer(buffered,{originalUrl:"/original.mp4",variants});await frozen.ready;buffered.metadata();await buffered.play();
 await b.tick(11000);assert.equal(buffered.src,"/480.mp4");b.policy.disposeMedia(buffered);
 console.log("adaptive video: same-file selection, rapid-switch progress, audio-only HEVC fallback, supported 4K, buffering, HLS and teardown passed");
+
+// The HDR probe runs before the first source only. A late result must not
+// override a user's explicit selection, nor cause another media reload.
+const hdrFixture=fixture({video:async()=>({format:"HLG"})});
+const high=new Video();
+const hdrPlayer=hdrFixture.policy.attachPlayer(high,{originalUrl:"/original.mp4",variants});
+await hdrPlayer.ready;
+assert.equal(high.src,"/original.mp4");
+high.metadata();
+high.dispatchEvent(new Event("error"));
+await flush();
+assert.equal(high.src,"/720.mp4");
+hdrPlayer.dispose();
+
+let finishProbe;
+const slowProbe=fixture({video:()=>new Promise(done=>{finishProbe=done})});
+const manual=new Video();
+const selection=slowProbe.policy.attachPlayer(manual,{originalUrl:"/original.mp4",variants});
+await selection.select("/480.mp4");
+finishProbe({format:"PQ"});
+await selection.ready;
+assert.equal(manual.src,"/480.mp4");
+assert.equal(manual.loads,1);
+selection.dispose();
+console.log("HDR preference, fallback and manual selection passed");

@@ -1,0 +1,26 @@
+#image-preview, #share-image-preview, .video-playback-managed {
+  dynamic-range-limit: no-limit;
+}
+.hdr-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 39px;
+  height: 22px;
+  box-sizing: border-box;
+  border-radius: 5px;
+  border: 1.5px solid currentColor;
+  background: rgb(13 25 33 / 80%);
+  color: white;
+  font: 750 12px/1 system-ui, sans-serif;
+  letter-spacing: .06em;
+  user-select: none;
+  pointer-events: none;
+}
+.image-stage > .hdr-mark {
+  position: absolute;
+  z-index: 2;
+  bottom: 10px;
+  right: max(10px, env(safe-area-inset-right));
+}
+.share-image-toolbar > .hdr-mark { margin-left: auto; }

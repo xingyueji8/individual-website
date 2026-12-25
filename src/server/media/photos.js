@@ -10,8 +10,19 @@ import {
 import { readJson } from "../http/request.js";
 import { HttpError, SECURITY_HEADERS } from "../http/responses.js";
 import { MAX_IMAGE_BYTES, MAX_PREVIEW_BYTES } from "./formats.js";
+import { identifyHdr } from "./hdr.js";
 import { mediaDto } from "./metadata.js";
 import { clampMultilineText, clampText, nowIso, rows, validId } from "../shared/values.js";
+
+async function previewExtension(file) {
+  if (file.size > MAX_PREVIEW_BYTES) throw new HttpError(413, "压缩预览不能超过 4MB");
+  if (file.type === "image/webp") return "webp";
+  if (file.type === "image/jpeg") {
+    const header = new Uint8Array(await file.slice(0, 131072).arrayBuffer());
+    if (identifyHdr(header) === "Ultra HDR") return "hdr.jpg";
+  }
+  throw new HttpError(400, "压缩预览必须是 WebP 或 Ultra HDR JPEG 图片");
+}
 
 async function uploadMedia(request, env) {
   if (!env.BUCKET) throw new HttpError(503, "R2 存储桶尚未绑定");
@@ -42,13 +53,12 @@ async function uploadMedia(request, env) {
   if (duplicate && form.get("allowDuplicate") !== "1") throw new HttpError(409, `检测到重复图片“${duplicate.filename}”，请确认是否仍要上传`);
 
   /*
-   * 预览件由后台页面从同一原图生成。Worker 只接受 WebP，并独立限制体积；
+   * 预览件由后台页面从同一原图生成。Worker 验证 WebP 或 Ultra HDR 预览，并独立限制体积；
    * 即使请求被手工篡改，也不能把任意大文件写入 previews/ 目录。
    */
   const preview = form.get("preview");
   const previewFile = preview instanceof File && preview.size ? preview : null;
-  if (previewFile && previewFile.type !== "image/webp") throw new HttpError(400, "压缩预览必须是 WebP 图片");
-  if (previewFile && previewFile.size > MAX_PREVIEW_BYTES) throw new HttpError(413, "压缩预览不能超过 4MB");
+  const extension = previewFile ? await previewExtension(previewFile) : "";
   if (heic && !previewFile) throw new HttpError(400, "HEIC 原片需要同时生成浏览器可显示的预览，请等待转换完成后上传");
   const mosaic = form.get("mosaic");
   const mosaicFile = mosaic instanceof File && mosaic.size ? mosaic : null;
@@ -57,7 +67,7 @@ async function uploadMedia(request, env) {
   const id = crypto.randomUUID();
   const safeName = file.name.replace(/[^\p{L}\p{N}._-]+/gu, "-").slice(-120) || `${id}.img`;
   const objectKey = `media/${new Date().toISOString().slice(0, 10)}/${id}-${safeName}`;
-  const previewObjectKey = previewFile ? `previews/${new Date().toISOString().slice(0, 10)}/${id}.webp` : null;
+  const previewObjectKey = previewFile ? `previews/${new Date().toISOString().slice(0, 10)}/${id}.${extension}` : null;
   const mosaicObjectKey = mosaicFile ? `mosaics/${id}.webp` : null;
   const albumId = validId(form.get("albumId")) ? String(form.get("albumId")) : null;
   let subsectionId = validId(form.get("subsectionId")) ? String(form.get("subsectionId")) : null;
@@ -98,7 +108,7 @@ async function uploadMedia(request, env) {
     });
     if (previewFile) {
       await env.BUCKET.put(previewObjectKey, previewFile.stream(), {
-        httpMetadata: { contentType: "image/webp" },
+        httpMetadata: { contentType: previewFile.type },
         customMetadata: { originalMediaId: id, purpose: "preview" },
       });
     }
@@ -147,12 +157,11 @@ async function updateMediaPreview(request, env, id) {
   const form = await request.formData();
   const preview = form.get("preview");
   if (!(preview instanceof File) || !preview.size) throw new HttpError(400, "缺少压缩预览");
-  if (preview.type !== "image/webp") throw new HttpError(400, "压缩预览必须是 WebP 图片");
-  if (preview.size > MAX_PREVIEW_BYTES) throw new HttpError(413, "压缩预览不能超过 4MB");
+  const extension = await previewExtension(preview);
 
-  const previewObjectKey = `previews/${new Date().toISOString().slice(0, 10)}/${id}-${crypto.randomUUID()}.webp`;
+  const previewObjectKey = `previews/${new Date().toISOString().slice(0, 10)}/${id}-${crypto.randomUUID()}.${extension}`;
   await env.BUCKET.put(previewObjectKey, preview.stream(), {
-    httpMetadata: { contentType: "image/webp" },
+    httpMetadata: { contentType: preview.type },
     customMetadata: { originalMediaId: id, purpose: "preview" },
   });
   const timestamp = nowIso();
@@ -192,7 +201,7 @@ async function studioMediaSource(request, env, id) {
   const object = await env.BUCKET.get(preview || row.object_key);
   if (!object) throw new HttpError(404, "图片文件不存在");
   return new Response(request.method === "HEAD" ? null : object.body, { headers: {
-    ...SECURITY_HEADERS, "Content-Type": preview ? "image/webp" : row.mime_type,
+    ...SECURITY_HEADERS, "Content-Type": preview ? (preview.endsWith(".hdr.jpg") ? "image/jpeg" : "image/webp") : row.mime_type,
     "Cache-Control": "private, no-store",
     "Content-Disposition": `${params.get("download") === "1" ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(row.filename)}`,
   } });

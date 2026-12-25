@@ -35,6 +35,7 @@ const update = async (query = "") => (await (await dispatch("/api/android/update
 try {
   assert.equal(await update(), null);
   assert.equal((await dispatch(studioPath)).status, 401);
+  assert.deepEqual(await (await dispatch("/api/android/ui?base=1&since=0")).json(), { update: null });
   const login = await dispatch("/api/admin/login", post({ password: "release-test-pass" }));
   assert.equal(login.status, 200);
   const cookie = login.headers.getSetCookie().find((line) => line.startsWith("xyj_admin=")).split(";")[0];

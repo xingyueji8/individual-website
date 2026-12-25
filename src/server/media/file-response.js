@@ -1,4 +1,5 @@
 /** 下载、文档和视频分段播放的实际文件响应。 */
+import { hdrInfo } from "./hdr.js";
 import { contentSecurity } from "../content/permissions.js";
 import { HttpError, matchesETag, SECURITY_HEADERS } from "../http/responses.js";
 import { ASSET_VARIANT_LABELS, assetCanRenderInline, normalizedMimeType } from "./formats.js";
@@ -76,6 +77,10 @@ export async function serveAsset(request, env, id, share = null) {
   if (wantsPoster && head.httpMetadata?.contentType) mimeType = head.httpMetadata.contentType;
   const rendersInline = !access.wantsDownload && assetCanRenderInline(asset, mimeType, { variantLabel, wantsPoster });
   if (!rendersInline) access.requireAttachment();
+  if (rendersInline && !wantsPoster && !variantLabel && asset.kind === "video"
+      && request.method === "GET" && params.get("hdr") === "1") {
+    return hdrInfo(env.BUCKET, objectKey, { video: true });
+  }
   const ifMatch = request.headers.get("If-Match");
   if (ifMatch && ifMatch !== head.httpEtag) throw new HttpError(412, "文件版本已更新");
   const offlinePreview = access.offlinePreview && !wantsPoster;

@@ -1,0 +1,80 @@
+:root:not([data-android-app]) #entry-screen {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+#download-app, #download-app-dialog {
+  color: #15323a;
+  border: 1px solid rgba(255,255,255,.8);
+  background: linear-gradient(148deg,rgba(255,255,255,.88),rgba(232,248,250,.56));
+  -webkit-backdrop-filter: blur(20px) saturate(155%);
+  backdrop-filter: blur(20px) saturate(155%);
+  box-shadow: inset 0 1px 2px #fff9, inset 0 -2px 4px #38697316, 0 8px 26px #1028302e;
+}
+#download-app {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  position: fixed;
+  right: max(24px, env(safe-area-inset-right));
+  bottom: max(22px, calc(env(safe-area-inset-bottom) + 12px));
+  z-index: 6;
+  padding: 0 19px;
+  min-height: 46px;
+  font-size: 15px;
+  white-space: nowrap;
+  border-radius: 24px;
+}
+#download-app-dialog {
+  margin: auto;
+  width: min(374px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 26px;
+  border-radius: 24px;
+  background-color: #f7fbfbe6;
+  text-align: left;
+}
+#download-app-dialog::backdrop {
+  background: rgba(12,31,39,.33);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+#download-app-title { font-size: 1.32rem; margin: 0; }
+#download-app-description { white-space: pre-line; line-height: 1.7; margin: 12px 0 22px; }
+.apk-actions { display: flex; justify-content: flex-end; }
+#confirm-apk { margin-left: 12px; }
+.apk-actions .btn { min-height: 44px; padding: 0 16px; white-space: nowrap; }
+#confirm-apk { background: #195969; color: white; }
+:root[data-theme="dark"] :is(#download-app, #download-app-dialog) {
+  color: #f3fafc;
+  border-color: #dcf6ff4d;
+  background: linear-gradient(145deg,#244451ed,#0b1e27dc);
+  box-shadow: inset 0 1px 1px #ffffff30, 0 8px 26px #0004;
+}
+:root[data-android-app] #download-app { display: none; }
+@media (max-width: 900px) {
+  :root:not([data-android-app]) #entry-screen {
+    flex-direction: column;
+    justify-content: flex-start;
+    align-items: center;
+    padding-bottom: calc(78px + env(safe-area-inset-bottom));
+    scroll-padding-bottom: calc(78px + env(safe-area-inset-bottom));
+    overflow-y: auto !important;
+  }
+  :root:not([data-android-app]) #entry-screen .entry-card {
+    flex-shrink: 0;
+    margin-top: auto;
+    margin-bottom: auto;
+    min-height: 0;
+    height: auto;
+  }
+  #entry-screen #entry-notice:empty { display: none; }
+  #download-app {
+    right: max(14px, env(safe-area-inset-right));
+    bottom: calc(14px + env(safe-area-inset-bottom));
+  }
+}

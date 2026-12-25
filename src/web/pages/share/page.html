@@ -10,9 +10,11 @@
   <link rel="stylesheet" href="/share.css?v=20261114-article-images">
   <link rel="stylesheet" href="/media-performance.css?v=20261111-video-compat">
   <link rel="stylesheet" href="/article-pdf.css?v=20261118-pdf-quality">
-  <script src="/video-playback.js?v=20261111-video-compat" defer></script>
+  <script src="/hdr-viewer.js?v=1" defer></script>
+  <script src="/video-playback.js?v=20261225-hdr" defer></script>
   <script src="/article-pdf.js?v=20261118-pdf-quality" defer></script>
-  <script src="/share.js?v=20261118-pdf-quality" defer></script>
+  <script src="/share.js?v=20261225-hdr" defer></script>
+  <link rel="stylesheet" href="/hdr-viewer.css?v=1">
 </head>
 <body>
   <header class="share-header">
@@ -56,6 +58,7 @@
       <button id="share-image-next" type="button" aria-label="下一张图片">下一张</button>
       <p id="share-image-caption" aria-live="polite"></p>
       <button id="share-image-zoom" type="button" aria-pressed="false">放大图片</button>
+      <a id="share-image-download" download hidden>下载原片</a>
       <button id="share-image-close" type="button" autofocus>关闭图片预览</button>
     </div>
   </dialog>

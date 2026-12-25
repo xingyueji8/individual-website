@@ -17,7 +17,7 @@ function fillAssetSections() {
 
 function isHeicPhoto(file) { return /\.(heic|heif)$/i.test(file.name) || /^image\/hei[cf]$/i.test(file.type); }
 async function decodeHeicPhoto(file) {
-  heicDecoderPromise ||= import("/vendor/heic-to.js").catch(error => { heicDecoderPromise = null; throw error; });
+  if (!heicDecoderPromise) heicDecoderPromise = import(new URL("/vendor/heic-to.js", location.origin).href).catch(error => { heicDecoderPromise = null; throw error; });
   const { heicTo } = await heicDecoderPromise;
   return heicTo({ blob: file, type: "image/png" });
 }
@@ -227,6 +227,7 @@ async function preparePhotoForUpload(entry, job, batch) {
       entry.preview = prepared?.preview || await createCompressedPreview(snapshot.file);
       uploadAborted(controller.signal);
       entry.mosaic = prepared?.mosaic || await createPhotoMosaic(entry.preview);
+      if (globalThis.preservePhotoHDR) entry.preview = await globalThis.preservePhotoHDR(snapshot.file, entry.preview);
       uploadAborted(controller.signal);
       const [duplicate] = await api("/api/admin/media/duplicates", { method: "POST", signal: controller.signal,
         headers: { "Content-Type": "application/json" }, body: JSON.stringify({ files: [{ sha256: entry.hash, name: entry.file.name, size: entry.file.size }] }) });
@@ -270,7 +271,7 @@ async function submitPhotoUploads(event) {
         }
         job.throwIfStopped(); uploadAborted(batch.signal);
         const form = new FormData();
-        form.append("file", entry.uploadFile, entry.file.name); form.append("preview", entry.preview, "preview.webp"); form.append("mosaic", entry.mosaic, "mosaic.webp");
+        form.append("file", entry.uploadFile, entry.file.name); form.append("preview", entry.preview, entry.preview.name || "preview.webp"); form.append("mosaic", entry.mosaic, "mosaic.webp");
         form.append("sectionId", sectionId); form.append("subsectionId", subsectionId); form.append("kind", "photo");
         form.append("caption", caption || entry.file.name); form.append("visibility", choice.visibility); form.append("allowedUserIds", JSON.stringify(choice.allowedUserIds));
         form.append("uploadToken", entry.token); if (entry.allowDuplicate) form.append("allowDuplicate", "1");

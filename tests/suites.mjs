@@ -24,6 +24,7 @@ export const suites = {
     "web/organize-ui.mjs"
   ],
   "photos": [
+    "server/hdr.mjs",
     "web/photo-viewer-ui.mjs"
   ],
   "pdf": [

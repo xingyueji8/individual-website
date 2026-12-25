@@ -145,10 +145,11 @@
         }
         Object.assign(photo,target,{id:photo.id,mediaId});
       }
+      globalThis.XYJHDR?.clear();
       state.currentImageIndex = nextIndex;
       hideImageBoundaryNotice();
       resetImageZoom();
-      // 弹窗展示压缩预览；只有“下载原片”链接会请求 download=1。
+      // 先显示预览。已获授权的 HDR 原片在解码成功后才替换预览。
       const image = document.getElementById("image-preview");
       const status = document.getElementById("image-load-status");
       let recovered = false;
@@ -193,6 +194,7 @@
       document.getElementById("image-previous").hidden = !hasMultiple;
       document.getElementById("image-next").hidden = !hasMultiple;
       syncProtectedDownloadControls();
+      globalThis.XYJHDR?.photo(protectedMediaUrl(photo.previewUrl || photo.url));
       return true;
     }
 
