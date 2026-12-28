@@ -50,7 +50,7 @@
 
 .content-hub {
   display:grid;
-  grid-template-columns:repeat(3,minmax(0,1fr));
+  grid-template-columns:repeat(2,minmax(0,1fr));
   gap:16px;
 }
 .content-hub-card {
@@ -328,3 +328,9 @@
   #studio #studio-content-navigation .content-structure-nav button { font-size:14px; }
   .content-catalog { padding:16px 12px; }
 }
+
+#content-form #work-text-field[hidden], #content-form #work-format-field[hidden],
+#content-form [data-rich-field][hidden],
+#studio .article-workspace.is-work-note ~ #article-assets-panel,
+#studio .article-workspace.is-work-note ~ #content-section-assets-panel { display:none !important; }
+#work-text { min-height: 9em; resize: vertical; }

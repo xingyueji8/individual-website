@@ -3,7 +3,8 @@
 const contentViewGrants = new Map();
 let activePortfolioCategory = "content";
 let contentUnlockInProgress = false;
-const categoryLabels = { content: "文章", gallery: "图片", resources: "文件/视频" };
+const worksSectionId = "section-works";
+const categoryLabels = { content: "文章", gallery: "图片", resources: "文件/视频", works: "作品记录" };
 
 function contentGrantTokens() {
   for (const [key, grant] of contentViewGrants) if (grant.expiresAt <= Date.now()) contentViewGrants.delete(key);
@@ -103,6 +104,9 @@ function organizedAssets() { return [...(state.data?.assets || []), ...(state.da
 function organizedSections() {
   const sections = portfolioSections();
   return sections.filter(section => {
+    if (section.id === worksSectionId || activePortfolioCategory === "works") {
+      return section.id === worksSectionId && activePortfolioCategory === "works";
+    }
     if (section.kind === activePortfolioCategory) return true;
     // Legacy mixed sections remain visible under the appropriate category,
     // without moving their data or broadening their original permissions.

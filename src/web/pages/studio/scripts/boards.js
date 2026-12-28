@@ -63,7 +63,7 @@ function editSection(item) {
   document.getElementById("section-id").value = item.id;
   document.getElementById("section-name").value = item.name;
   document.getElementById("section-kind").value = item.kind;
-  document.getElementById("section-kind").disabled = item.id === "section-resources";
+  document.getElementById("section-kind").disabled = item.id === "section-resources" || item.id === studioWorksId;
   document.getElementById("section-description").value = item.description || "";
   document.getElementById("section-sort").value = item.sort_order || 0;
   document.getElementById("section-visibility").value = item.visibility || "public";
@@ -71,7 +71,7 @@ function editSection(item) {
   document.getElementById("section-show-all").checked = Number(item.show_all) !== 0;
   document
     .getElementById("delete-section")
-    .classList.toggle("hidden", item.id === "section-resources");
+    .classList.toggle("hidden", item.id === "section-resources" || item.id === studioWorksId);
   setStudioPresentation("section", item);
   markStudioClean(form);
   renderSectionList();

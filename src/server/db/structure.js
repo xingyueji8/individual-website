@@ -74,6 +74,7 @@ export async function prepareStructure(env) {
     ["albums", "visibility", "TEXT NOT NULL DEFAULT 'public'"],
     ["content", "visibility", "TEXT NOT NULL DEFAULT 'public'"],
     ["content", "subsection_id", "TEXT"],
+    ["content", "work_format", "TEXT NOT NULL DEFAULT 'article'"],
     ["comments", "author_user_id", "TEXT"],
     ["comments", "is_admin", "INTEGER NOT NULL DEFAULT 0"],
     ["comments", "is_pinned", "INTEGER NOT NULL DEFAULT 0"],

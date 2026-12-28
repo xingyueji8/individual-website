@@ -1,5 +1,6 @@
 /* Content management: choose an existing board, then browse or edit its content. */
-const studioWorkspace = { remembered: {}, creating: "", query: "", articleOpen: false, status: "idle", error: "", loading: null };
+const studioWorksId = "section-works";
+const studioWorkspace = { remembered: {}, works: false, creating: "", query: "", articleOpen: false, status: "idle", error: "", loading: null };
 try { studioWorkspace.remembered = JSON.parse(localStorage.getItem("xyj-studio-board-selection") || "{}") || {}; } catch {}
 if (typeof studioWorkspace.remembered !== "object" || Array.isArray(studioWorkspace.remembered)) studioWorkspace.remembered = {};
 
@@ -26,7 +27,8 @@ function studioBoardIncludes(board, item, descendants = studioBoardDescendants(b
 }
 function rememberStudioBoard() {
   const board = currentStudioBoard(); if (!board) return;
-  studioWorkspace.remembered[studioSectionCategory] = { kind: board.kind, id: board.item.id };
+  studioWorkspace.works = board.section.id === studioWorksId;
+  studioWorkspace.remembered[studioWorkspace.works ? "works" : studioSectionCategory] = { kind: board.kind, id: board.item.id };
   try { localStorage.setItem("xyj-studio-board-selection", JSON.stringify(studioWorkspace.remembered)); } catch {}
 }
 function selectStudioBoard(kind, id, { force = false } = {}) {
@@ -42,14 +44,16 @@ function selectStudioBoard(kind, id, { force = false } = {}) {
   return true;
 }
 function enterStudioContentCategory(kind) {
-  if (!["content", "gallery", "resources"].includes(kind)) return false;
+  if (!["content", "gallery", "resources", "works"].includes(kind)) return false;
   if (app.currentView === "sections") {
-    if (kind === studioSectionCategory) return true;
+    if (kind === (studioWorkspace.works ? "works" : studioSectionCategory)) return true;
     if (!confirmStudioNavigation()) return false;
     rememberStudioBoard(); discardCurrentStudioDraft();
   }
   if (!switchView("sections")) return false;
-  studioSectionCategory = kind; studioWorkspace.creating = ""; studioWorkspace.query = "";
+  studioWorkspace.works = kind === "works";
+  studioSectionCategory = studioWorkspace.works ? "content" : kind;
+  studioWorkspace.creating = ""; studioWorkspace.query = "";
   document.getElementById("content-board-search").value = "";
   document.getElementById("content-search").value = "";
   document.getElementById("content-list-status").value = "";
@@ -59,6 +63,10 @@ function enterStudioContentCategory(kind) {
   return true;
 }
 function restoreStudioBoardSelection() {
+  if (studioWorkspace.works) {
+    if (!selectStudioBoard("section", studioWorksId, { force: true })) renderContentStructureNav();
+    return;
+  }
   const saved = studioWorkspace.remembered[studioSectionCategory];
   const first = app.sections.filter(item => item.kind === studioSectionCategory).sort((a,b) => (a.sort_order || 0) - (b.sort_order || 0))[0];
   if (!saved || !selectStudioBoard(saved.kind, saved.id, { force: true })) {
@@ -68,20 +76,24 @@ function restoreStudioBoardSelection() {
 }
 function syncStudioWorkspaceHeader() {
   const board = currentStudioBoard(), creating = studioWorkspace.creating;
-  const label = contentCategoryMeta().label;
+  const selected = board?.section.id === studioWorksId ? "works" : studioSectionCategory;
+  const label = selected === "works" ? "作品记录" : contentCategoryMeta().label;
+  if (app.currentView === "sections") document.getElementById("view-title").textContent = label + "管理";
+  document.getElementById("content-inline-title").textContent = selected === "works" ? "作品时间线" : label + "内容";
   document.getElementById("content-manager-title").textContent = `${label}管理`;
   document.getElementById("side-content-title").textContent = `${label}板块`;
   document.querySelectorAll(".content-category-tabs [data-studio-category]").forEach(control => {
-    control.classList.toggle("active", control.dataset.studioCategory === studioSectionCategory);
-    control.setAttribute("aria-pressed", String(control.dataset.studioCategory === studioSectionCategory));
+    control.classList.toggle("active", control.dataset.studioCategory === selected);
+    control.setAttribute("aria-pressed", String(control.dataset.studioCategory === selected));
   });
   document.getElementById("content-selection-title").textContent = creating ? `新建${{ section: "大板块", subsection: "小板块", child: "小小板块" }[creating]}` : board?.item.name || "选择已有板块";
   const description = document.getElementById("content-selection-description");
   description.textContent = creating ? "填写名称与设置后保存，即可在目录中找到它。" : board ? `${board.kind === "section" ? "大板块" : board.item.parent_id ? "小小板块" : "小板块"} · ${visibilityLabels[board.item.visibility] || "公开"} · ${studioSectionCategory === "content" ? "文章列表包含已有下级板块中的文章" : "通过目录切换板块，管理图片、文件和上传"}` : "从左侧目录选择板块，或新建第一个大板块。";
+  if (selected === "works") description.textContent = "新建记录时选择文章或短句，发布后按时间倒序展示。";
   const breadcrumbs = document.getElementById("content-workspace-breadcrumb"); breadcrumbs.replaceChildren();
   const category = document.createElement("span"); category.textContent = `网站内容 / ${label}`; breadcrumbs.append(category);
   if (board) {
-    const path = [{ kind: "section", item: board.section }];
+    const path = selected === "works" ? [] : [{ kind: "section", item: board.section }];
     if (board.kind === "subsection") {
       const parent = app.subsections.find(item => item.id === board.item.parent_id);
       if (parent) path.push({ kind: "subsection", item: parent }); path.push({ kind: "subsection", item: board.item });
@@ -146,23 +158,50 @@ function renderStudioArticleList() {
   const all = app.currentView === "sections" ? app.content.filter(item => studioBoardIncludes(board, item, descendants)) : app.content;
   const query = document.getElementById("content-search").value.trim().toLocaleLowerCase(), status = document.getElementById("content-list-status").value;
   const items = all.filter(item => (!query || `${item.title} ${item.excerpt || ""}`.toLocaleLowerCase().includes(query)) && (!status || item.status === status));
-  document.getElementById("content-list-summary").textContent = `显示 ${items.length} / ${all.length} 篇文章（含草稿与下级板块）`;
+  const works = board?.section.id === studioWorksId;
+  document.getElementById("new-content").textContent = works ? "新建记录" : "新建文章";
+  document.getElementById("content-list-summary").textContent = `显示 ${items.length} / ${all.length} ${works ? "条作品记录" : "篇文章"}（含草稿与下级板块）`;
   for (const item of items) {
     const row = button("", `list-item${document.getElementById("content-id").value === item.id ? " active" : ""}`);
-    const title = document.createElement("span"); title.className = "list-title"; title.textContent = item.title;
+    const title = document.createElement("span"); title.className = "list-title"; title.textContent = item.work_format === "note" ? "短句 · " + item.excerpt.slice(0, 48) : item.title;
     const meta = document.createElement("span"); meta.className = "list-meta";
     const sub = app.subsections.find(value => value.id === item.subsection_id);
     meta.textContent = `${item.status === "published" ? "已发布" : "草稿"} · ${sub ? subsectionPath(sub) : "大板块直属"} · ${visibilityLabels[item.visibility] || "公开"} · ${formatDate(item.updated_at)}`;
     row.append(title, meta); row.addEventListener("click", () => openStudioArticle(item)); host.append(row);
   }
-  if (!items.length) { const empty = document.createElement("p"); empty.className = "status"; empty.textContent = all.length ? "没有匹配的文章，可清空搜索或选择全部状态。" : "此板块还没有文章，点击“新建文章”开始写作。"; host.append(empty); }
+  if (!items.length) { const empty = document.createElement("p"); empty.className = "status"; empty.textContent = all.length ? "没有匹配的内容，可清空搜索或选择全部状态。" : works ? "还没有作品，点击“新建记录”开始。" : "此板块还没有文章，点击“新建文章”开始写作。"; host.append(empty); }
   syncStudioArticleEditor();
 }
 function syncStudioArticleEditor() {
   document.getElementById("content-form").hidden = !studioWorkspace.articleOpen;
   document.getElementById("content-document-empty").hidden = studioWorkspace.articleOpen;
   document.querySelector(".article-workspace").classList.toggle("is-editing", studioWorkspace.articleOpen);
-  document.getElementById("content-document-title").textContent = document.getElementById("content-id").value ? "编辑文章" : "新建文章";
+  const works = currentStudioBoard()?.section.id === studioWorksId;
+  const empty = document.getElementById("content-document-empty");
+  empty.querySelector("h3").textContent = works ? "选择作品开始编辑" : "选择文章开始编辑";
+  empty.querySelector("p").textContent = works ? "点击“新建记录”发布文章或短句。" : "在列表中打开已有文章，或点击“新建文章”。";
+  syncWorkFields();
+}
+function syncWorkFields() {
+  const section = document.getElementById("content-section");
+  const format = document.getElementById("work-format");
+  const works = section.value === studioWorksId;
+  const saved = Boolean(document.getElementById("content-id").value);
+  document.getElementById("content-visibility").parentElement.querySelector("label").textContent = works ? "作品可见范围" : "文章可见范围";
+  const note = works && format.value === "note";
+  document.getElementById("content-document-title").textContent = (saved ? "编辑" : "新建") + (works ? "记录" : "文章");
+  document.getElementById("work-format-field").hidden = !works;
+  format.disabled = saved;
+  section.disabled = saved && note;
+  document.getElementById("work-text-field").hidden = !note;
+  document.getElementById("work-text").required = note;
+  document.getElementById("content-title").required = !note;
+  document.querySelector(".article-workspace").classList.toggle("is-work-note", note);
+  for (const id of ["content-title", "content-excerpt", "content-cover", "content-editor"]) {
+    const field = document.getElementById(id).closest(".wide");
+    field.dataset.richField = "";
+    field.hidden = note;
+  }
 }
 function openStudioArticle(item) {
   if (document.getElementById("content-id").value === item.id && studioWorkspace.articleOpen) return;
@@ -211,6 +250,8 @@ async function loadStudioContentData({ initial = false } = {}) {
   return studioWorkspace.loading;
 }
 function initializeStudioContentWorkspace() {
+  document.getElementById("work-format").addEventListener("change", syncWorkFields);
+  document.getElementById("content-section").addEventListener("change", syncWorkFields);
   document.getElementById("content-board-search").addEventListener("input", event => { studioWorkspace.query = event.target.value; renderContentStructureNav(); });
   document.getElementById("content-search").addEventListener("input", renderContentList);
   document.getElementById("content-list-status").addEventListener("change", renderContentList);

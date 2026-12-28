@@ -100,3 +100,32 @@
 .editor-preview-asset { padding: 16px; border: 1px solid var(--line); border-radius: 8px; margin: 20px 0; }
 .editor-preview-asset h3 { font-size: 18px; margin: 0 0 12px; }
 @media(max-width: 760px) { .editor-preview-body { padding: 20px; } .toolbar .editor-tool-select { max-width: 135px; } }
+
+#portfolio .ps-works {
+  list-style: none; margin: 8px auto 40px; padding: 0;
+  width: min(100%, 820px); color: var(--ink);
+}
+#portfolio .ps-works > li {
+  position: relative; margin-left: 7px; padding: 0 0 34px clamp(18px, 4vw, 38px);
+  border-left: 1px solid var(--line); min-width: 0;
+}
+#portfolio .ps-works > li:last-child { border-left-color: transparent; padding-bottom: 0; }
+#portfolio .ps-works > li::before {
+  content: ""; position: absolute; left: -5px; top: 7px;
+  width: 9px; height: 9px; background: var(--blue); border-radius: 50%;
+}
+#portfolio .ps-work-date {
+  display: flex; align-items: baseline; flex-wrap: wrap;
+  margin-bottom: 12px; line-height: 24px; color: var(--muted); font-size: .84rem;
+}
+#portfolio .ps-work-date time { margin-right: 14px; color: var(--ink); font-family: var(--font-kai); font-size: 1.06rem; }
+#portfolio .ps-work-note { white-space: pre-wrap; line-height: 1.85; margin: 0; }
+#portfolio .ps-works :is(.content-card,.ps-work-note) { overflow-wrap: anywhere; max-width: 100%; }
+#portfolio .ps-works .content-card { width: 100%; border-radius: var(--ps-radius); }
+#portfolio .ps-works .content-card .kind,
+#portfolio .ps-works .content-card .content-time-lines { display: none !important; }
+@media (max-width: 620px) {
+  #portfolio .ps-landing .ps-entry { min-height: 86px; padding: 18px 22px; }
+  #portfolio .ps-landing { padding-top: 24px; gap: 0; }
+  #portfolio .ps-landing .ps-entry + .ps-entry { margin-top: 14px; }
+}

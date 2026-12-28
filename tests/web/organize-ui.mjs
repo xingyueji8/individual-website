@@ -365,8 +365,20 @@ portfolio.context.fetch = async () => Response.json({ ok: true });
 portfolio.run(await readFile("dist/public/portfolio-organize.js", "utf8"));
 portfolio.run(await readFile("dist/public/personal-space.js", "utf8"));
 portfolio.run('function renderPortfolio(){renderOrganizedPortfolio()} function renderPortfolioPanel(){renderOrganizedPanel()}');
+portfolio.context.state.data.sections.push({ id: "section-works", name: "作品记录", kind: "content" });
+portfolio.context.state.data.content = [
+  ...(portfolio.context.state.data.content || []),
+  { id: "work", section_id: "section-works", title: "论文", published_at: "2026-12-19" },
+  { id: "note", section_id: "section-works", work_format: "note", excerpt: "实验 <b>数据</b>", published_at: "2026-12-20" },
+];
 portfolio.run('renderPortfolio();');
-assert.deepEqual([...portfolio.document.querySelectorAll(".ps-landing .ps-entry strong")].map(node => node.textContent), ["文章", "图片", "文件/视频"]);
+assert.deepEqual([...portfolio.document.querySelectorAll(".ps-landing .ps-entry strong")].map(node => node.textContent), ["文章", "图片", "文件/视频", "作品记录"]);
+portfolio.run('personalSpaceRoute=personalSpaceRouteFromHash("#portfolio/works");renderPortfolio()');
+assert.equal(portfolio.document.querySelector(".ps-works li:first-child .ps-work-note").textContent, "实验 <b>数据</b>");
+assert.equal(portfolio.document.querySelector(".ps-works li:last-child p").textContent, "论文");
+assert.equal(portfolio.document.querySelector(".ps-work-note b"), null);
+portfolio.context.state.data.sections.pop();
+portfolio.context.state.data.content = portfolio.context.state.data.content.filter(item => item.section_id !== "section-works");
 portfolio.run('personalSpaceRoute={category:"gallery",sectionId:"photos",subsectionId:"photo-child",all:false};renderPortfolio();');
 assert.match(portfolio.document.querySelector(".photo-name").textContent, /A note.*已锁定/);
 assert.match(portfolio.document.querySelector(".photo-card img").getAttribute("src"), /mosaic=1/);

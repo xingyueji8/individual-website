@@ -35,7 +35,7 @@
   <link rel="stylesheet" href="/material.css">
   <link rel="stylesheet" href="/organize.css">
   <link rel="stylesheet" href="/studio-background.css">
-  <link rel="stylesheet" href="/studio-navigation.css?v=20261110-article-images">
+  <link rel="stylesheet" href="/studio-navigation.css?v=20261228-works">
   <link rel="stylesheet" href="/personal-space.css">
   <link rel="stylesheet" href="/mobile.css">
   <link rel="stylesheet" href="/media-performance.css?v=20261111-video-compat">
@@ -131,6 +131,9 @@
           <button type="button" class="content-hub-card" data-studio-category="resources">
             <span class="content-hub-index">03</span><strong>文件与视频</strong><small>管理目录、文件、视频与下载权限</small><span>进入管理 →</span>
           </button>
+          <button type="button" class="content-hub-card" data-studio-category="works">
+            <strong>作品记录</strong><small>按时间发布学术文章与短句</small><span>进入管理 →</span>
+          </button>
         </div>
       </section>
 
@@ -144,6 +147,7 @@
                 <button class="btn small" type="button" data-studio-category="content">文章</button>
                 <button class="btn small" type="button" data-studio-category="gallery">图片</button>
                 <button class="btn small" type="button" data-studio-category="resources">文件与视频</button>
+                <button class="btn small" type="button" data-studio-category="works">作品记录</button>
               </div>
               <button id="content-workspace-refresh" class="btn small ghost" type="button">刷新目录与内容</button>
             </div>
@@ -258,6 +262,14 @@
                   <option value="private">仅本人可见</option>
                 </select>
                 <div id="content-user-picker" class="audience-picker hidden"></div>
+              </div>
+              <div id="work-format-field" class="field wide" hidden>
+                <label for="work-format">发表形式</label>
+                <select id="work-format"><option value="article">文章</option><option value="note">短句</option></select>
+              </div>
+              <div id="work-text-field" class="field wide" hidden>
+                <label for="work-text">短句</label>
+                <textarea id="work-text" rows="5" maxlength="500" placeholder="记录这次研究进展，最多 500 字"></textarea>
               </div>
               <div class="field wide"><label>标题</label><input id="content-title" maxlength="120" required placeholder="输入标题"></div>
               <div class="field wide"><label>摘要</label><textarea id="content-excerpt" maxlength="500" style="min-height:75px" placeholder="列表中显示的简短介绍"></textarea></div>
@@ -584,7 +596,7 @@
   <script src="/studio-share.js?v=20261107-share-mode-rename"></script>
   <script src="/studio-background.js"></script>
   <script src="/studio-rich-text.js?v=20261111-adaptive-video"></script>
-  <script src="/studio-content.js?v=20261110-workspace"></script>
+  <script src="/studio-content.js?v=20261228-works"></script>
   <script>
 <!-- @include scripts/state.js -->
 <!-- @include scripts/audience.js -->

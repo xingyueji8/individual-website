@@ -13,7 +13,7 @@ import {
 import { readJson } from "../http/request.js";
 import { HttpError } from "../http/responses.js";
 import { deleteAssetObjects } from "../media/file-storage.js";
-import { RESOURCE_SECTION_ID } from "../shared/config.js";
+import { RESOURCE_SECTION_ID, WORKS_SECTION_ID } from "../shared/config.js";
 import { clampText, nowIso, rows, validId } from "../shared/values.js";
 
 /* ---------- 个人空间大板块：新增、改名、排序、删除。 ---------- */
@@ -52,6 +52,9 @@ export async function adminSections(request, env, id) {
   if (request.method === "POST" || request.method === "PUT") {
     const input = await readJson(request);
     const name = clampText(input.name, 80);
+    if (id === WORKS_SECTION_ID && input.kind && input.kind !== "content") {
+      throw new HttpError(409, "作品记录需要使用文章类型");
+    }
     const resourceSection = id === RESOURCE_SECTION_ID;
     const category = resourceSection || input.kind === "resources" ? "resources" : input.kind === "gallery" ? "gallery" : "content";
     const kind = resourceSection ? "content" : (input.kind === "gallery" ? "gallery" : "content");
@@ -101,6 +104,7 @@ export async function adminSections(request, env, id) {
 
   if (request.method === "DELETE") {
     if (!validId(id)) throw new HttpError(400, "板块 ID 错误");
+    if (id === WORKS_SECTION_ID) throw new HttpError(409, "作品记录是固定板块，可在设置中调整可见范围");
     if (id === RESOURCE_SECTION_ID) throw new HttpError(409, "文件资源是固定板块，不能删除；可改为仅本人可见");
     const section = await env.DB.prepare("SELECT id FROM portfolio_sections WHERE id = ?").bind(id).first();
     if (!section) throw new HttpError(404, "板块不存在");

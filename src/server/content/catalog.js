@@ -38,7 +38,7 @@ export async function publicBootstrap(request, env) {
       FROM portfolio_subsections ORDER BY sort_order ASC, created_at ASC
     `).all(),
     env.DB.prepare(`
-      SELECT id, type, section_id, subsection_id, title, slug, excerpt, cover_media_id, visibility, status,
+      SELECT id, type, work_format, section_id, subsection_id, title, slug, excerpt, cover_media_id, visibility, status,
              published_at, created_at, updated_at, like_count, dislike_count
       FROM content
       WHERE status = 'published'

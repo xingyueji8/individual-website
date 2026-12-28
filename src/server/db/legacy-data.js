@@ -1,7 +1,7 @@
 /** 保留历史迁移标记、初始化顺序和 D1/R2 资源归属规则。 */
 import { inlineMediaIdsFromHtml, migrateLegacyEmbeddedArticleAssets } from "../content/article-attachments.js";
 import { APP_VERSION } from "../http/responses.js";
-import { RESOURCE_SECTION_ID } from "../shared/config.js";
+import { RESOURCE_SECTION_ID, WORKS_SECTION_ID } from "../shared/config.js";
 import { rows } from "../shared/values.js";
 
 export async function migrateLegacyData(env, timestamp) {
@@ -134,6 +134,12 @@ export async function migrateLegacyData(env, timestamp) {
       (id, name, kind, description, sort_order, show_all, visibility, created_at, updated_at)
     VALUES (?, '文件资源', 'content', '独立上传的文件、文档与视频', 30, 1, 'public', ?, ?)
   `).bind(RESOURCE_SECTION_ID, timestamp, timestamp).run();
+
+  await env.DB.prepare(`
+    INSERT OR IGNORE INTO portfolio_sections
+      (id, name, kind, category, description, sort_order, show_all, visibility, created_at, updated_at)
+    VALUES (?, '作品记录', 'content', 'content', '', 40, 1, 'public', ?, ?)
+  `).bind(WORKS_SECTION_ID, timestamp, timestamp).run();
 
   const albumMarker = await env.DB.prepare("SELECT value FROM settings WHERE key = 'albums_initialized'").first();
   if (!albumMarker) {

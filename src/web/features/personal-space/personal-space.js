@@ -3,6 +3,7 @@
 function personalSpaceRouteFromHash(hash = location.hash) {
   const parts = String(hash || "").replace(/^#/, "").split("/");
   if (parts[0] !== "portfolio") return { category: "", sectionId: "", subsectionId: "", all: false };
+  if (parts[1] === "works") return { category: "works", sectionId: worksSectionId, subsectionId: "", all: false };
   try {
     return { category: parts[1] || "", sectionId: decodeURIComponent(parts[2] || ""),
       subsectionId: parts[3] === "~all" ? "" : decodeURIComponent(parts[3] || ""), all: parts[3] === "~all" || parts[4] === "~all" };
@@ -20,6 +21,7 @@ let personalSpaceRefreshError = "";
 function personalSpaceHash(route = personalSpaceRoute) {
   const parts = ["portfolio"];
   if (route.category) parts.push(route.category);
+  if (route.category === "works") return "portfolio/works";
   if (route.sectionId) parts.push(encodeURIComponent(route.sectionId));
   if (route.sectionId && route.subsectionId) parts.push(encodeURIComponent(route.subsectionId));
   if (route.sectionId && route.all) parts.push("~all");
@@ -130,7 +132,7 @@ function personalSpaceBreadcrumbs(tabs, section, current) {
   const route = personalSpaceRoute;
   add("个人空间", {}, !route.category);
   if (!route.category) return;
-  add(categoryLabels[route.category], { category: route.category }, !section);
+  if (route.category !== "works" || !section) add(categoryLabels[route.category], { category: route.category }, !section);
   if (!section) return;
   add(section.name, { category: route.category, sectionId: section.id }, !current && !route.all);
   if (current?.parent_id) {
@@ -161,6 +163,7 @@ function renderPersonalSpace({ entrance = false, hideContent = false } = {}) {
   host.replaceChildren(); page.classList.remove("ps-entering");
   let route = personalSpaceRoute;
   if (!Object.hasOwn(categoryLabels, route.category)) route = personalSpaceRoute = { category: "", sectionId: "", subsectionId: "", all: false };
+  if (route.category === "works") route.sectionId = worksSectionId;
   activePortfolioCategory = route.category || "content";
   const sections = organizedSections();
   const section = sections.find(item => item.id === route.sectionId);
@@ -177,8 +180,11 @@ function renderPersonalSpace({ entrance = false, hideContent = false } = {}) {
   page.dataset.psLevel = !route.category ? "1" : !section ? "2" : current ? "4" : "3";
   if (!route.category) {
     tabs.hidden = true; host.className = "ps-landing";
-    ["content", "gallery", "resources"].forEach((category, index) => {
-      const button = personalSpaceEntry(categoryLabels[category], { category });
+    const categories = ["content", "gallery", "resources"];
+    if (portfolioSections().some(item => item.id === worksSectionId)) categories.push("works");
+    categories.forEach((category, index) => {
+      const target = category === "works" ? { category, sectionId: worksSectionId } : { category };
+      const button = personalSpaceEntry(categoryLabels[category], target);
       button.style.setProperty("--ps-order", index); host.append(button);
     });
     if (entrance) playPersonalSpaceEntrance();
@@ -201,7 +207,7 @@ function renderPersonalSpace({ entrance = false, hideContent = false } = {}) {
   const lockedParent = subsectionAncestorsForSpace(section.id, current).find(item => item.locked);
   if (section.locked || lockedParent) { lockedContentNotice(host, section.locked ? "section" : "subsection", section.locked ? section : lockedParent); return; }
   const children = subsections.filter(item => (item.parent_id || "") === (current?.id || ""));
-  if (children.length && !route.all) {
+  if (route.category !== "works" && children.length && !route.all) {
     page.dataset.psLevel = current ? "3" : "2";
     // Existing articles saved directly in the parent remain reachable, as do
     // the Studio '全部' setting and the mixed legacy sections.
@@ -224,12 +230,52 @@ function renderPersonalSpace({ entrance = false, hideContent = false } = {}) {
   if (route.category === "gallery") { renderPersonalSpaceGallery(host, section, current, selected); return; }
   const items = (state.data?.content || []).filter(item => item.section_id === section.id && subsectionMatches(item.subsection_id, selected));
   items.sort((a, b) => (Date.parse(b.published_at || b.created_at) || 0) - (Date.parse(a.published_at || a.created_at) || 0) || String(a.id).localeCompare(String(b.id)));
+  if (route.category === "works") return renderWorksTimeline(host, items, section);
   if (personalSpaceLayout(section, current, "article_layout", "article") === "feed") renderPersonalSpaceFeed(host, items);
   else {
     const grid = document.createElement("div"); grid.className = "content-grid ps-article-list";
     items.forEach(item => grid.append(contentCard(item, section))); host.append(grid);
   }
   if (!items.length) host.append(empty("这个板块还没有可查看的文章。"));
+}
+function renderWorksTimeline(host, items, section) {
+  if (!items.length) {
+    host.append(empty("暂时没有可查看的作品记录。"));
+    return;
+  }
+  const timeline = document.createElement("ol");
+  timeline.className = "ps-works";
+  timeline.setAttribute("aria-label", "作品时间线");
+  const format = new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai", year: "numeric", month: "long", day: "numeric",
+    hour: "2-digit", minute: "2-digit", hour12: false,
+  });
+  for (const item of items) {
+    const note = item.work_format === "note";
+    const row = document.createElement("li");
+    const meta = document.createElement("div");
+    meta.className = "ps-work-date";
+    const time = document.createElement("time");
+    const stamp = Date.parse(item.published_at || item.created_at);
+    if (Number.isFinite(stamp)) {
+      time.dateTime = new Date(stamp).toISOString();
+      time.textContent = format.format(stamp);
+    }
+    const type = document.createElement("span");
+    type.textContent = note ? "短句" : "文章";
+    meta.append(time, type);
+    row.append(meta);
+    if (note && !item.locked) {
+      const text = document.createElement("p");
+      text.className = "ps-work-note";
+      text.textContent = item.excerpt;
+      row.append(text);
+    } else {
+      row.append(contentCard(item, section));
+    }
+    timeline.append(row);
+  }
+  host.append(timeline);
 }
 function subsectionAncestorsForSpace(sectionId, current) {
   const result = []; const seen = new Set();

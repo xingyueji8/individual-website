@@ -102,6 +102,8 @@ function editContent(item) {
   const sectionId = item.section_id || (item.type === "guide" ? "section-guides" : "section-essays");
   document.getElementById("content-id").value = item.id;
   document.getElementById("content-section").value = sectionId;
+  document.getElementById("work-format").value = item.work_format || "article";
+  document.getElementById("work-text").value = item.work_format === "note" ? item.excerpt : "";
   refreshContentSubsectionOptions(sectionId, item.subsection_id || "");
   document.getElementById("content-status").value = item.status;
   document.getElementById("content-visibility").value = item.visibility || "public";
@@ -125,8 +127,11 @@ function editContent(item) {
 }
 function contentPayload(deleteAssetIds = []) {
   const sectionId = document.getElementById("content-section").value;
+  const note = sectionId === studioWorksId && document.getElementById("work-format").value === "note";
   return {
     sectionId,
+    workFormat: note ? "note" : "article",
+    workText: note ? document.getElementById("work-text").value : undefined,
     subsectionId: document.getElementById("content-subsection").value || null,
     type: sectionId === "section-guides" ? "guide" : "article",
     status: document.getElementById("content-status").value,
@@ -134,7 +139,7 @@ function contentPayload(deleteAssetIds = []) {
     title: document.getElementById("content-title").value,
     excerpt: document.getElementById("content-excerpt").value,
     coverMediaId: document.getElementById("content-cover").value,
-    bodyHtml: studioArticleBodyHtml(),
+    bodyHtml: note ? "" : studioArticleBodyHtml(),
     deleteAssetIds
   };
 }
