@@ -35,7 +35,7 @@ public final class PhotoDisplay extends Application implements Application.Activ
                 current = Settings.System.getInt(getContentResolver(),
                         Settings.System.SCREEN_BRIGHTNESS, 160) / 255f;
             }
-            params.screenBrightness = Math.min(1f, Math.max(0.65f, current + 0.15f));
+            params.screenBrightness = Math.min(1f, current + 0.15f);
         } else {
             params.screenBrightness = previous;
         }
@@ -55,7 +55,7 @@ public final class PhotoDisplay extends Application implements Application.Activ
         PhotoClient(WebChromeClient original) { this.original = original; }
 
         @Override public void onReceivedTitle(WebView view, String title) {
-            if (active != null) highlight(isHighlight(view, title));
+            if (active != null && view.isAttachedToWindow()) highlight(isHighlight(view, title));
             original.onReceivedTitle(view, title);
         }
 
