@@ -1,0 +1,32 @@
+name: Compile Android photo display
+on:
+  push:
+    branches: [android/photo-display]
+    paths:
+      - android/PhotoDisplay.java
+      - .github/workflows/android-photo-display.yml
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build standalone Android window and file chooser component
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/classes build/dex
+          sdk="$ANDROID_HOME/platforms/android-35/android.jar"
+          javac -source 8 -target 8 -bootclasspath "$sdk" -d build/classes android/PhotoDisplay.java
+          jar cf build/photos.jar -C build/classes .
+          "$ANDROID_HOME/build-tools/35.0.0/d8" --release --lib "$sdk" --min-api 26 --output build/dex build/photos.jar
+          sha256sum build/dex/classes.dex
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-photo-display
+          path: build/dex/classes.dex
+          retention-days: 3
