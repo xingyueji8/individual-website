@@ -34,6 +34,7 @@ const app = {
   sectionEditorLevel: "section"
 };
 const viewInfo = {
+  "ai-settings": ["AI 助手 API", "管理全站 AI 助手的服务商、模型和密钥。"],
   dashboard: ["概览", "查看网站目前的内容状态。"],
   "site-content": ["网站内容", "选择文章、图片或文件与视频，再进入对应的层级管理。"],
   sections: [
@@ -96,7 +97,7 @@ function localDateTimeInput(value = new Date()) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 function clear(node) {
-  node.replaceChildren();
+  node.textContent = "";
 }
 function button(text, className = "btn small ghost") {
   const b = document.createElement("button");

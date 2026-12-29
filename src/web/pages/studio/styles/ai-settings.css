@@ -1,0 +1,14 @@
+    #assistant-config { max-width:780px; min-width:0; }
+    #assistant-config fieldset { border:0; margin:0; padding:0; min-width:0; }
+    #assistant-config .form-grid { grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)); }
+    #assistant-config .field { min-width:0; }
+    #assistant-config .status { overflow-wrap:anywhere; line-height:1.6; }
+    #assistant-config .assistant-header, #assistant-config .assistant-actions {
+      display:flex; align-items:center; flex-wrap:wrap; gap:12px;
+    }
+    #assistant-config .assistant-header { justify-content:space-between; }
+    #assistant-config h2 { margin:0; }
+    #assistant-config .assistant-toggle { display:flex; align-items:center; gap:9px; margin:16px 0; }
+    #assistant-enabled { width:18px; height:18px; accent-color:#397983; }
+    #assistant-config .assistant-actions { margin-top:18px; }
+    #assistant-config [hidden] { display:none; }

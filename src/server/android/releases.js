@@ -150,6 +150,9 @@ export async function androidReleaseApi(request, env, url) {
     const base = Number(url.searchParams.get("base"));
     const since = Number(url.searchParams.get("since") || 0);
     const available = uiUpdate && base === uiUpdate.base && since < uiUpdate.revision;
+    if (url.searchParams.get("meta") === "1") {
+      return json({ revision: available ? uiUpdate.revision : null });
+    }
     return json({ update: available ? uiUpdate.envelope : null });
   }
   if (pathname === "/api/android/update" && method === "GET") {

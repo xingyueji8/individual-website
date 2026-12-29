@@ -5,6 +5,7 @@ import { requireStudioSession, revokeAdminSession, secureCookie, studioQueueCook
 import { studioAndroidRelease } from "../android/releases.js";
 import { adminComments } from "../community/comments.js";
 import { adminFeedback } from "../community/feedback.js";
+import { adminAiSettings } from "../integrations/ai-settings.js";
 import { adminMessages } from "../community/messages.js";
 import { adminContent } from "../content/articles.js";
 import { adminEntryBackground } from "../content/backgrounds.js";
@@ -43,6 +44,7 @@ export async function handleAdmin(request, env, url) {
     response.headers.append("Set-Cookie", secureCookie(request, "", 0));
     return response;
   }
+  if (resource === "ai-settings" && !action) return adminAiSettings(request, env, id);
   if (resource === "dashboard" && request.method === "GET") return adminDashboard(env);
   if (resource === "sections") return adminSections(request, env, id);
   if (resource === "shares") return adminShares(request, env, id, action, shareHooks());

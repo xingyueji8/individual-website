@@ -99,7 +99,9 @@ function switchView(name, { record = true, force = false } = {}) {
     app.viewHistory.push(current);
     if (app.viewHistory.length > 20) app.viewHistory.shift();
   }
+  if (name !== current && current === "ai-settings") studioAI.leave();
   app.currentView = name;
+  if (name !== current && name === "ai-settings") studioAI.load();
   document
     .querySelectorAll(".view")
     .forEach((v) => v.classList.toggle("active", v.id === `view-${name}`));

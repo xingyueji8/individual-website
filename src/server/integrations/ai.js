@@ -105,15 +105,14 @@ async function buildAiContext(request, env) {
 async function fetchAiResponse(url, options, unavailableMessage) {
   let response;
   try {
-    response = await fetch(url, options);
+    response = await fetch(url, { ...options, redirect: "error" });
   } catch (error) {
-    console.error("AI upstream connection failed", error);
+    console.error("AI upstream connection failed");
     throw new HttpError(502, `${unavailableMessage}（连接失败或超时）`);
   }
 
   if (!response.ok) {
-    const raw = await response.text();
-    console.error("AI upstream HTTP error", response.status, raw.slice(0, 500));
+    console.error("AI upstream HTTP error", response.status);
     throw new HttpError(502, `${unavailableMessage}（状态码 ${response.status}）`);
   }
   return response;
@@ -127,7 +126,7 @@ async function fetchAiJson(url, options, unavailableMessage) {
   try {
     result = raw ? JSON.parse(raw) : {};
   } catch (error) {
-    console.error("AI upstream returned non-JSON", response.status, raw.slice(0, 300));
+    console.error("AI upstream returned non-JSON", response.status);
     throw new HttpError(502, `${unavailableMessage}（返回格式错误）`);
   }
   return result;
@@ -194,6 +193,27 @@ function aiUpstreamHeaders(env) {
   return headers;
 }
 
+// 仅用固定短句验证连通性，测试请求无需读取站内资料。
+export async function testAiConnection(env) {
+  const prompt = "只回复 OK";
+  const direct = Boolean(env.DEEPSEEK_API_KEY);
+  const url = direct
+    ? (env.DEEPSEEK_API_BASE || "https://api.deepseek.com").replace(/\/$/, "") + "/chat/completions"
+    : env.AI_UPSTREAM_URL || "https://qwen-ai.1598116329.workers.dev";
+  const options = direct ? deepSeekRequestOptions(env, "", prompt, false)
+    : { method: "POST", headers: aiUpstreamHeaders(env), body: JSON.stringify({ prompt }) };
+  if (direct) {
+    const body = JSON.parse(options.body);
+    body.messages = [{ role: "user", content: prompt }];
+    body.max_tokens = 128;
+    options.body = JSON.stringify(body);
+  }
+  options.signal = AbortSignal.timeout(15_000);
+  const result = await fetchAiJson(url, options, "连接测试失败");
+  const text = (direct ? result : result?.output)?.choices?.[0]?.message?.content || result?.answer;
+  if (typeof text !== "string" || !text.trim()) throw new HttpError(502, "未收到有效回复，请检查模型名称及额度");
+}
+
 function aiStreamResponse(body, mode) {
   return new Response(body, {
     headers: {
@@ -258,7 +278,7 @@ function streamOpenAiSse(upstream) {
             controller.enqueue(encoder.encode(content));
           }
         } catch (error) {
-          console.error("Ignored malformed AI stream event", data.slice(0, 300), error);
+          console.error("Ignored malformed AI stream event");
         }
         return false;
       };
@@ -337,7 +357,7 @@ export async function askAi(request, env, sessionUser) {
   if (env.DEEPSEEK_API_KEY) {
     const result = await fetchAiJson(`${(env.DEEPSEEK_API_BASE || "https://api.deepseek.com").replace(/\/$/, "")}/chat/completions`, {
       ...deepSeekRequestOptions(env, context, question, false),
-    }, "DeepSeek 服务暂时不可用");
+    }, "AI 服务暂时不可用");
     return { answer: result.choices?.[0]?.message?.content || "AI 暂时没有返回内容。" };
   }
 
@@ -360,7 +380,7 @@ export async function askAiStream(request, env, sessionUser) {
     const response = await fetchAiResponse(
       `${(env.DEEPSEEK_API_BASE || "https://api.deepseek.com").replace(/\/$/, "")}/chat/completions`,
       deepSeekRequestOptions(env, context, question, true),
-      "DeepSeek 服务暂时不可用",
+      "AI 服务暂时不可用",
     );
     const contentType = response.headers.get("Content-Type") || "";
     if (contentType.includes("text/event-stream") && response.body) return streamOpenAiSse(response);

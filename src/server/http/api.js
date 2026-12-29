@@ -32,6 +32,7 @@ import { readJson, rejectCrossSiteMutation } from "./request.js";
 import { APP_VERSION, HttpError, json, versionedJson } from "./responses.js";
 import { handleAdmin } from "./studio-api.js";
 import { consumeAgentAction, ensureAgentActions } from "../integrations/agent-actions.js";
+import { aiRuntime, aiStatus } from "../integrations/ai-settings.js";
 import { askAi, askAiStream, runSiteAgent } from "../integrations/ai.js";
 import { notifyFeedback } from "../integrations/outbound-notices.js";
 import { getQqTargetOpenid, handleQqWebhook } from "../integrations/qq.js";
@@ -59,6 +60,12 @@ export async function handleApi(request, env, url, ctx) {
 
   // 浏览器写操作只能来自本站；QQ 的服务端回调已在上方通过独立签名验证。
   rejectCrossSiteMutation(request);
+
+  // Signed UI bundles ship with the Worker. A cold D1 migration may exceed the
+  // eight-second deadline in already installed Android clients.
+  if (url.pathname === "/api/android/ui" && request.method === "GET") {
+    return androidReleaseApi(request, env, url);
+  }
 
   if (url.pathname === "/api/i18n/translate" && request.method === "POST") {
     return json({ error: "远程页面翻译已停用" }, 410);
@@ -107,10 +114,7 @@ export async function handleApi(request, env, url, ctx) {
         BUCKET: Boolean(env.BUCKET),
         ASSETS: Boolean(env.ASSETS),
       },
-      ai: {
-        provider: env.DEEPSEEK_API_KEY ? "deepseek-direct" : "worker-upstream",
-        streaming: true,
-      },
+      ai: await aiStatus(env),
       notifications: {
         feedbackWebhook: Boolean(
           env.FEEDBACK_WEBHOOK_URL
@@ -244,7 +248,7 @@ export async function handleApi(request, env, url, ctx) {
   /* AI 的前端按钮和后端接口都要求审核通过，不能只靠 CSS 隐藏。 */
   if (url.pathname === "/api/agent" && request.method === "POST") {
     const user = await requireApprovedUser(request, env);
-    return json(await runSiteAgent(request, env, user));
+    return json(await runSiteAgent(request, await aiRuntime(env), user));
   }
   if (["/api/agent/confirm", "/api/agent/cancel"].includes(url.pathname) && request.method === "POST") {
     await requireApprovedUser(request, env);
@@ -257,8 +261,9 @@ export async function handleApi(request, env, url, ctx) {
 
   if (url.pathname === "/api/ai" && request.method === "POST") {
     const sessionUser = await requireApprovedUser(request, env);
-    if (url.searchParams.get("stream") === "1") return askAiStream(request, env, sessionUser);
-    return json(await askAi(request, env, sessionUser));
+    const runtime = await aiRuntime(env);
+    if (url.searchParams.get("stream") === "1") return askAiStream(request, runtime, sessionUser);
+    return json(await askAi(request, runtime, sessionUser));
   }
 
   if (url.pathname === "/api/bootstrap" && request.method === "GET") {

@@ -1,5 +1,10 @@
 /** D1 的基表和索引。旧表新增列见 structure.js。 */
 export const schemaStatements = [
+  `CREATE TABLE IF NOT EXISTS assistant_config (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    revision INTEGER NOT NULL, enabled INTEGER NOT NULL, provider TEXT NOT NULL,
+    model TEXT NOT NULL, encrypted_key TEXT NOT NULL, updated_at TEXT NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS android_releases (
     id TEXT PRIMARY KEY, bytes INTEGER NOT NULL, notes TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL CHECK(status IN ('queued','published','rejected')),

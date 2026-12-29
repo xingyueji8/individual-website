@@ -28,6 +28,7 @@
 <!-- @include styles/file-library.css -->
 <!-- @include styles/accounts.css -->
 <!-- @include styles/control-motion.css -->
+<!-- @include styles/ai-settings.css -->
 <!-- @include styles/responsive.css -->
   </style>
   <link rel="stylesheet" href="/theme.css?v=20261229-live">
@@ -89,6 +90,7 @@
         <div class="side-nav-group">
           <span class="side-nav-group-title">网站管理</span>
           <button data-view="visitors">游客统计</button>
+          <button data-view="ai-settings">AI 助手 API</button>
           <button data-view="settings">网站设置</button>
         </div>
       </nav>
@@ -495,6 +497,43 @@
       </section>
 
       <!-- ==================== 网站公开资料设置 ==================== -->
+      <section id="view-ai-settings" class="view">
+        <form id="assistant-config" class="panel" autocomplete="off">
+          <div class="assistant-header">
+            <h2>模型服务</h2>
+            <button class="btn small ghost" type="button" id="assistant-reload">重新读取</button>
+          </div>
+          <p class="status" id="assistant-current"></p>
+          <fieldset disabled>
+            <label class="assistant-toggle"><input type="checkbox" id="assistant-enabled"> 启用 AI 助手</label>
+            <div class="form-grid">
+              <div class="field">
+                <label for="assistant-provider">服务商</label>
+                <select id="assistant-provider"></select>
+              </div>
+              <div class="field">
+                <label for="assistant-model">模型 ID</label>
+                <input id="assistant-model" maxlength="128" placeholder="填写服务商提供的模型 ID" spellcheck="false">
+              </div>
+            </div>
+            <div id="assistant-credentials" hidden>
+              <p class="status" id="assistant-endpoint"></p>
+              <div class="field">
+                <label for="assistant-key">API 密钥</label>
+                <input type="password" autocomplete="new-password" spellcheck="false" id="assistant-key" maxlength="1024">
+              </div>
+              <p class="status" id="assistant-hint"></p>
+            </div>
+            <div class="assistant-actions">
+              <button type="submit" class="btn">保存配置</button>
+              <button type="button" class="btn ghost" id="assistant-test">测试连接</button>
+              <button type="button" class="btn ghost" id="assistant-reset">恢复默认</button>
+            </div>
+          </fieldset>
+          <p class="status" role="status" aria-live="polite" id="assistant-feedback"></p>
+        </form>
+      </section>
+
       <section id="view-settings" class="view">
         <form id="android-release-form" class="panel entry-background-settings" aria-labelledby="android-release-heading">
           <h2 id="android-release-heading">App 更新</h2>
@@ -618,6 +657,7 @@
 <!-- @include scripts/control-motion.js -->
 <!-- @include scripts/image-previews.js -->
 <!-- @include scripts/session.js -->
+<!-- @include scripts/ai-settings.js -->
 <!-- @include scripts/workspace.js -->
 <!-- @include scripts/dashboard.js -->
 <!-- @include scripts/boards.js -->
