@@ -447,3 +447,51 @@
   #studio .studio-shortcuts { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
   #studio .studio-shortcuts button { font-size:14px; padding:14px 8px; }
 }
+
+/* Keep the real selection in the top-layer dialog on mobile WebViews. */
+.studio-share-dialog .studio-share-url {
+  display:block;
+  width:100%;
+  min-width:0;
+  height:7.5em;
+  box-sizing:border-box;
+  resize:none;
+  padding:10px;
+  margin:12px 0;
+  font:16px/1.35 system-ui,sans-serif;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+  user-select:text !important;
+  -webkit-user-select:text !important;
+  -webkit-touch-callout:default;
+}
+.studio-share-dialog [hidden], .studio-motion-dialog [hidden] { display:none !important; }
+dialog.studio-share-dialog, dialog.studio-motion-dialog {
+  max-width:calc(100vw - 24px);
+  max-height:90vh;
+  max-height:90dvh;
+  overflow-y:auto;
+  box-sizing:border-box;
+  overscroll-behavior:contain;
+}
+dialog.studio-motion-dialog {
+  width:460px;
+  padding:clamp(16px,4vw,26px);
+  color:var(--ink);
+  background:var(--paper);
+  border:1px solid var(--line);
+  border-radius:18px;
+}
+.studio-motion-dialog h2 { font-size:1.32rem; margin:0; }
+.studio-motion-dialog p { margin:12px 0; overflow-wrap:anywhere; line-height:1.5; }
+.studio-motion-dialog .motion-files-summary { font-size:.9em; color:var(--muted); }
+.studio-motion-dialog .motion-files, .studio-motion-dialog .actions, .studio-share-dialog .actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+}
+.studio-motion-dialog button:disabled { opacity:.5; }
+@media (max-width:640px) {
+  #studio #view-sections .editor-insert { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .studio-motion-dialog button, .studio-share-dialog button { min-height:44px; }
+}

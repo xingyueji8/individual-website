@@ -26,19 +26,27 @@ function openStudioAssetBoardShare() {
   openStudioShare(kind, item);
 }
 
-async function copyStudioShareLink(value) {
-  if (navigator.clipboard?.writeText) {
-    await navigator.clipboard.writeText(value);
-    return;
-  }
-  const field = document.createElement("textarea");
+async function copyStudioShareLink(value, field) {
+  // Keep the first write within the click, before any network request.
+  try {
+    if (/XingYueJiHarmony\//.test(navigator.userAgent) &&
+        window.prompt("xyj-copy-share", value) === "copied") return true;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(value);
+      return true;
+    }
+  } catch { /* Some WebViews expose the API but reject writes. */ }
+
+  // The modal makes fields appended to document.body inert. Select a real,
+  // read-only field inside the open dialog and leave it available for touch.
   field.value = value;
-  field.style.cssText = "position:fixed;left:-9999px;top:0";
-  document.body.append(field);
-  field.select();
-  const copied = document.execCommand("copy");
-  field.remove();
-  if (!copied) throw new Error("浏览器未允许复制，请开启剪贴板权限后重试");
+  field.hidden = false;
+  try {
+    field.focus();
+    field.select();
+    field.setSelectionRange(0, value.length);
+    return document.execCommand("copy") === true;
+  } catch { return false; }
 }
 
 function reflectSharePermissions(targets, allowDownload) {
@@ -80,20 +88,34 @@ function openStudioShare(kind, item) {
   const controls = document.createElement("div"); controls.className = "actions";
   const copy = button("复制分享链接", "btn"); copy.disabled = true;
   const close = button("关闭", "btn ghost"); close.addEventListener("click", () => dialog.close());
-  controls.append(copy, close);
-  dialog.append(heading, help, choices, downloadOption, detail, controls, notice);
+  const link = document.createElement("textarea");
+  link.className = "studio-share-url";
+  link.setAttribute("aria-label", "完整分享链接");
+  link.readOnly = true;
+  link.rows = 4;
+  link.hidden = true;
+  link.addEventListener("click", () => link.select());
+  const confirmCopy = button("已复制，启用分享", "btn");
+  confirmCopy.hidden = true;
+  controls.append(copy, confirmCopy, close);
+  dialog.append(heading, help, choices, downloadOption, detail, link, controls, notice);
   document.body.append(dialog);
   dialog.addEventListener("close", () => dialog.remove(), { once: true });
   dialog.showModal();
   const options = [{ kind, id: item.id, label: { content: "分享这篇文章", media: "分享这张图片", asset: "分享这个文件／视频", section: "分享这个大板块", subsection: item.parent_id ? "分享这个小小板块" : "分享这个小板块" }[kind] }];
   const subsection = app.subsections.find(section => section.id === item.subsection_id);
   if (kind !== "subsection" && subsection) options.push({ kind: "subsection", id: subsection.id, label: `分享小板块「${subsection.name}」` });
-  let prepared = null, generation = 0, busy = false, selectedOption, selectedControl;
+  let prepared = null, generation = 0, busy = false, activated = false, selectedOption, selectedControl;
   dialog.addEventListener("cancel", event => { if (busy) event.preventDefault(); });
   async function select(option, control) {
     selectedOption = option; selectedControl = control;
     const current = ++generation;
-    prepared = null; copy.disabled = true;
+    prepared = null;
+    activated = false;
+    link.hidden = true;
+    link.value = "";
+    confirmCopy.hidden = true;
+    copy.disabled = true;
     choices.querySelectorAll("button").forEach(button => { button.classList.toggle("active", button === control); button.setAttribute("aria-pressed", String(button === control)); });
     detail.textContent = "正在读取已保存的分享范围…"; notice.textContent = "";
     try {
@@ -112,27 +134,49 @@ function openStudioShare(kind, item) {
     control.addEventListener("click", () => { if (!busy) select(option, control); });
     choices.append(control);
   }
-  copy.addEventListener("click", async () => {
-    if (!prepared || busy) return;
-    busy = true; copy.disabled = true; close.disabled = true; download.disabled = true;
-    choices.querySelectorAll("button").forEach(button => { button.disabled = true; });
+  copy.addEventListener("click", () => activate(false));
+  confirmCopy.addEventListener("click", () => activate(true));
+
+  async function activate(manual) {
+    if (!prepared || busy || !dialog.open) return;
     const selected = prepared;
-    let copied = false;
+    if (manual && (confirmCopy.hidden || link.value !== selected.url)) return;
+    busy = true;
+    for (const control of dialog.querySelectorAll("button, input")) control.disabled = true;
     try {
-      // This call stays inside the click gesture, before any network await.
-      await copyStudioShareLink(selected.url); copied = true;
-      notice.textContent = selected.allowDownload ? "链接已复制，正在开放浏览和下载权限…" : "链接已复制，正在开放在线浏览权限…";
-      const result = await api(`/api/admin/shares/${selected.token}/activate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-      reflectSharePermissions(result.targets, result.allowDownload);
-      notice.textContent = `分享链接已复制并生效。${result.allowDownload ? "对方可直接浏览和下载" : "对方仅可在线浏览，未开放下载"}；访问其他板块或功能会提示注册／登录。`;
+      const copied = manual || await copyStudioShareLink(selected.url, link);
+      if (!dialog.open || prepared !== selected) return;
+      if (!copied) {
+        confirmCopy.hidden = activated;
+        notice.textContent = activated
+          ? "链接已生效，请长按上方链接，选择全选并复制。"
+          : "自动复制受限，作品权限未改变。请长按上方链接，选择全选并复制，再点“已复制，启用分享”。";
+        if (link.scrollIntoView) link.scrollIntoView({ block: "nearest" });
+        return;
+      }
+      if (!activated) {
+        notice.textContent = selected.allowDownload ? "链接已复制，正在开放浏览和下载权限…" : "链接已复制，正在开放在线浏览权限…";
+        const result = await api(`/api/admin/shares/${selected.token}/activate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+        if (result.allowDownload !== selected.allowDownload) throw Error("请重新确认分享范围");
+        activated = true;
+        reflectSharePermissions(result.targets, result.allowDownload);
+      }
+      confirmCopy.hidden = true;
+      notice.textContent = selected.allowDownload
+        ? "分享链接已复制并生效。对方可直接浏览和下载。"
+        : "分享链接已复制并生效。对方仅可在线浏览，未开放下载。";
       copy.textContent = "再次复制链接";
     } catch (error) {
-      notice.textContent = copied ? `链接已复制，但未能确认权限开放成功：${error.message}。请重试确认生效；未生效的链接无法浏览。` : `复制失败：${error.message}。作品权限未改变。`;
+      link.value = selected.url;
+      link.hidden = false;
+      confirmCopy.hidden = activated;
+      notice.textContent = activated ? "链接已生效，请刷新查看最新权限。" :
+        `链接已复制，但未能确认权限开放成功（${error.message}）。请重试或重新打开分享窗口。`;
     } finally {
-      busy = false; copy.disabled = false; close.disabled = false; download.disabled = false;
-      choices.querySelectorAll("button").forEach(button => { button.disabled = false; });
+      busy = false;
+      for (const control of dialog.querySelectorAll("button, input")) control.disabled = false;
     }
-  });
+  }
   select(options[0], choices.firstElementChild);
 }
 

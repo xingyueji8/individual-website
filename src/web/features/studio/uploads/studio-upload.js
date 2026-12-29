@@ -33,7 +33,7 @@ function initializeStudioUploadControls() {
   syncStudioUploadStopControls();
 }
 function photoMimeType(file) {
-  if (file.type) return file.type;
+  if (file.type && file.type !== "application/octet-stream") return file.type;
   const extension = file.name.split(".").pop().toLowerCase();
   return ({ jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", avif: "image/avif", heic: "image/heic", heif: "image/heif" })[extension] || "";
 }
@@ -81,23 +81,28 @@ function pairStudioPhotos(files) {
   return all.filter(file => !paired.has(file));
 }
 
+// Require both a movie descriptor and actual media. An HEIF image can also
+// have an ftyp header, so only scan for an embedded movie past the first box.
+function containsMotionBoxes(view, start) {
+  if (start + 8 > view.byteLength || view.getUint32(start + 4) !== 0x66747970) return false;
+  let movie = false, media = false;
+  for (let i = start, count = 0; i + 8 <= view.byteLength && count < 4096; count++) {
+    const size = view.getUint32(i);
+    if (size < 8 || i + size > view.byteLength) break;
+    const type = view.getUint32(i + 4);
+    if (type === 0x6d6f6f76 && size > 8) movie = true;
+    if (type === 0x6d646174 && size > 8) media = true;
+    if (movie && media) return true;
+    i += size;
+  }
+  return false;
+}
+
 function embeddedMovie(bytes) {
   const buffer = new Uint8Array(bytes);
   const view = new DataView(bytes);
-  // Skip an HEIC/AVIF container's own ftyp. Only an MP4/MOV with both
-  // media data and movie metadata can be a motion component.
   for (let pos = buffer.indexOf(102, 12); pos >= 0 && pos + 12 < buffer.length; pos = buffer.indexOf(102, pos + 1)) {
-    if (view.getUint32(pos) !== 0x66747970) continue;
-    let movie = false, media = false;
-    for (let i = pos - 4; i + 8 <= buffer.length;) {
-      const size = view.getUint32(i);
-      if (size < 8 || i + size > buffer.length) break;
-      const type = view.getUint32(i + 4);
-      if (type === 0x6d6f6f76) movie = true;
-      if (type === 0x6d646174) media = true;
-      if (movie && media) return pos - 4;
-      i += size;
-    }
+    if (containsMotionBoxes(view, pos - 4)) return pos - 4;
   }
   return 0;
 }

@@ -113,7 +113,121 @@ function rememberStudioImageDropPosition(event) {
   if (range && editor.contains(range.commonAncestorContainer)) app.editorRange = range.cloneRange();
   else rememberStudioEditorSelection();
 }
+function installArticleMotionPicker() {
+  const trigger = document.createElement("button");
+  trigger.id = "insert-motion-photo";
+  trigger.type = "button";
+  trigger.textContent = "动态照片";
+  document.getElementById("insert-image").after(trigger);
+  trigger.addEventListener("click", () => {
+    if (studioArticleImages.inlineBusy) return;
+    rememberStudioEditorSelection();
+    const context = studioArticleImageContext();
+    const dialog = document.createElement("dialog");
+    dialog.className = "studio-motion-dialog";
+    dialog.setAttribute("aria-labelledby", "motion-picker-heading");
+    dialog.innerHTML = `
+      <h2 id="motion-picker-heading">插入动态照片</h2>
+      <p>先选原片。如果只读到静态图，可再选从图库另存的视频。两份文件可以不同名，合计最多 20 MB。</p>
+      <div class="motion-files">
+        <button type="button" class="btn">选择原片</button>
+        <button type="button" class="btn ghost" disabled>补选视频</button>
+      </div>
+      <input type="file" hidden multiple>
+      <input type="file" hidden accept="video/*">
+      <p class="motion-files-summary"></p>
+      <p role="status" aria-live="polite">可选择动态原文件，或同时选择一张图片和一段 MOV / MP4。</p>
+      <div class="actions">
+        <button type="button" class="btn" disabled>上传动态照片</button>
+        <button type="button" class="btn ghost" disabled>只传静态照片</button>
+        <button type="button" class="btn ghost">取消</button>
+      </div>`;
+    const [choose, add, live, still, cancel] = dialog.querySelectorAll("button");
+    const [source, movie] = dialog.querySelectorAll("input");
+    const status = dialog.querySelector('[role="status"]');
+    const summary = dialog.querySelector(".motion-files-summary");
+    // The Harmony client intercepts only this dedicated file selector.
+    source.accept = /XingYueJiHarmony\//.test(navigator.userAgent)
+      ? "image/*,video/mp4,video/quicktime,.xyj-motion" : "*/*";
+    const controller = new AbortController();
+    const limit = 20 * 1024 * 1024;
+    let photo, clip, embedded = false;
+
+    function update() {
+      choose.disabled = false;
+      add.disabled = !photo || embedded;
+      still.disabled = !photo;
+      live.disabled = !photo || (!embedded && !clip);
+      summary.textContent = [photo, clip].filter(Boolean).map(file => file.name).join(" + ");
+      if (photo) status.textContent = live.disabled
+        ? "只读到静态照片。请在图库打开动态照片，点“更多 → 另存为视频”，再点“补选视频”。"
+        : "已识别动态片段。是否上传动态照片？";
+    }
+    async function selectFiles(input) {
+      const files = Array.from(input.files);
+      input.value = "";
+      if (!files.length) return;
+      choose.disabled = add.disabled = live.disabled = still.disabled = true;
+      status.textContent = "正在读取原文件…";
+      const isClip = file => /^video\//i.test(file.type) || /\.(mov|mp4|m4v)$/i.test(file.name);
+      try {
+        if (input === source) {
+          photo = clip = null;
+          embedded = false;
+          const images = files.filter(file => !isClip(file));
+          if (images.length !== 1 || files.length > 2) throw Error("请选择一张照片，可同时选择一段视频。");
+          const image = images[0];
+          const type = photoMimeType(image);
+          if (!/^image\/(jpeg|heic|heif|png|webp|avif)$/i.test(type)) throw Error("请重新选择 JPG、HEIC、PNG、WebP 或 AVIF 原片。");
+          if (!image.size || image.size > limit) throw Error("请选择不超过 20 MB 的本地原片。");
+          // A second visit to a provider can invalidate its first temporary URI.
+          const bytes = await readUploadPhotoBytes(image, controller.signal);
+          if (bytes.byteLength !== image.size) throw uploadFileReadError();
+          embedded = embeddedMovie(bytes) > 0;
+          photo = new File([bytes], image.name, { type, lastModified: image.lastModified });
+        }
+        const video = input === movie ? files[0] : files.find(isClip);
+        if (video && !embedded) {
+          clip = null;
+          if (!photo || !video.size || video.size + photo.size > limit) throw Error("照片和视频合计最多 20 MB，请选择较短的视频。");
+          const bytes = await readUploadPhotoBytes(video, controller.signal);
+          if (bytes.byteLength !== video.size || !containsMotionBoxes(new DataView(bytes), 0)) {
+            throw Error("无法识别完整片段，请选择图库导出的 MP4 或 MOV。");
+          }
+          const mov = /\.mov$/i.test(video.name) || video.type === "video/quicktime";
+          const name = /\.(mov|mp4)$/i.test(video.name) ? video.name : video.name + (mov ? ".mov" : ".mp4");
+          clip = new File([bytes], name, { type: mov ? "video/quicktime" : "video/mp4" });
+        }
+        update();
+      } catch (error) {
+        update();
+        status.textContent = error.message;
+      }
+    }
+    function submit(keep) {
+      if (!photo || (keep && !embedded && !clip) || !studioArticleImageContextActive(context)) return;
+      if (clip && keep) motionPartners.set(photo, clip);
+      motionDecisions.set(photo, keep);
+      dialog.close();
+      uploadStudioArticleImages([photo], "inline", context);
+    }
+    choose.addEventListener("click", () => source.click());
+    add.addEventListener("click", () => movie.click());
+    for (const input of [source, movie]) input.addEventListener("change", () => selectFiles(input));
+    live.addEventListener("click", () => submit(true));
+    still.addEventListener("click", () => submit(false));
+    cancel.addEventListener("click", () => dialog.close());
+    dialog.addEventListener("close", () => {
+      controller.abort();
+      dialog.remove();
+    }, { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
+
 function initializeStudioArticleImages() {
+  installArticleMotionPicker();
   // A file provider can expose DCIM and cloud folders missing from a photo picker.
   for (const [id, role] of [["insert-from-files", "inline"], ["cover-from-files", "cover"], ["gallery-from-files", "gallery"]]) {
     const trigger = document.getElementById(id);
