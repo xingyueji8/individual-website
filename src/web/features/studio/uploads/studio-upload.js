@@ -2,6 +2,16 @@
 const studioUploadBatches = new Set();
 let studioUploadGeneration = 0;
 
+// Some embedded browsers have getRandomValues but predate randomUUID.
+function studioUploadToken() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+}
+
 function yieldUploadThread() { return new Promise(resolve => setTimeout(resolve, 0)); }
 function uploadAborted(signal) {
   if (signal?.aborted) throw new UploadCancelledError("上传已停止");
@@ -152,7 +162,7 @@ async function snapshotUploadPhoto(file, signal) {
 async function postStudioPhoto(file, fields, { signal, scope = "section", requiredPreview = true, confirmDuplicate = false } = {}) {
   const batch = signal ? null : beginStudioUploadBatch(); if (!signal) signal = batch.signal;
   const job = createUploadJob(file, scope);
-  const token = crypto.randomUUID(); job.setSessionId(token);
+  const token = studioUploadToken(); job.setSessionId(token);
   let submitted = false;
   try {
     let form;

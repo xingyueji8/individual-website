@@ -186,7 +186,7 @@ async function addSelectedPhotos(files) {
       if (batch.signal.aborted) break;
       if (photoSelection.length >= 100) { notice.textContent = "一次最多选择 100 张，请先上传当前队列。"; break; }
       if (photoSelection.some(entry => entry.file.name === file.name && entry.file.size === file.size && entry.file.lastModified === file.lastModified)) { notice.textContent = `“${file.name}”已在队列中。`; continue; }
-      const entry = { file, token: crypto.randomUUID() }; photoSelection.push(entry);
+      const entry = { file, token: studioUploadToken() }; photoSelection.push(entry);
       const node = document.createElement("article"); node.className = "photo-upload-preview"; entry.node = node;
       const image = document.createElement("img"); image.alt = file.name; image.loading = "lazy"; image.decoding = "async"; entry.image = image;
       const title = document.createElement("strong"); title.textContent = file.name;
@@ -290,7 +290,7 @@ async function submitPhotoUploads(event) {
           const keepPending = job.shouldPreserveCheckpoint();
           const oldToken = entry.token;
           const finishCancellation = () => {
-            if (keepPending) { entry.token = crypto.randomUUID(); entry.error = null; entry.status.textContent = "已停止，可再次点击上传继续。"; }
+            if (keepPending) { entry.token = studioUploadToken(); entry.error = null; entry.status.textContent = "已停止，可再次点击上传继续。"; }
             else removePhotoSelection(entry);
           };
           try {
