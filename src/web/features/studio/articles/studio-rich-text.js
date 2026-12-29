@@ -66,7 +66,7 @@ async function uploadStudioArticleImages(files, role = "inline", context = studi
   const notice = document.getElementById(role === "cover" ? "content-cover-notice" : "content-notice");
   const busy = role === "cover" ? "coverBusy" : "inlineBusy";
   if (studioArticleImages[busy]) { notice.textContent = "图片正在上传，请稍后再添加。"; return; }
-  const supplied = [...files]; if (!supplied.length) return;
+  const supplied = pairStudioPhotos(files); if (!supplied.length) return;
   if (role === "cover" && supplied.length !== 1) { notice.textContent = "封面一次只能选择一张图片。"; return; }
   if (supplied.length > 100) { notice.textContent = "一次最多插入 100 张图片，请分批添加。"; return; }
   const accepted = [], failures = [];
@@ -114,6 +114,28 @@ function rememberStudioImageDropPosition(event) {
   else rememberStudioEditorSelection();
 }
 function initializeStudioArticleImages() {
+  // A file provider can expose DCIM and cloud folders missing from a photo picker.
+  for (const [id, role] of [["insert-from-files", "inline"], ["cover-from-files", "cover"], ["gallery-from-files", "gallery"]]) {
+    const trigger = document.getElementById(id);
+    if (!trigger) continue;
+    const picker = document.createElement("input");
+    picker.type = "file";
+    picker.hidden = true;
+    picker.multiple = true;
+    picker.accept = "*/*";
+    trigger.after(picker);
+    trigger.addEventListener("click", () => {
+      if (role === "inline") rememberStudioEditorSelection();
+      picker.click();
+    });
+    picker.addEventListener("change", () => {
+      const files = Array.from(picker.files);
+      picker.value = "";
+      if (role === "gallery") addSelectedPhotos(files);
+      else uploadStudioArticleImages(files, role);
+    });
+  }
+
   const coverInput = document.getElementById("content-cover-file"), inlineInput = document.getElementById("inline-image-input");
   const cover = document.getElementById("content-cover-preview"), editor = document.getElementById("content-editor");
   const chooseCover = () => { if (!studioArticleImages.coverBusy) coverInput.click(); };

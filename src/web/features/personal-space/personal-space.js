@@ -140,7 +140,7 @@ function personalSpaceBreadcrumbs(tabs, section, current) {
     if (parent) add(parent.name, { category: route.category, sectionId: section.id, subsectionId: parent.id });
   }
   if (current) add(current.name, { ...route, all: false }, !route.all);
-  if (route.all) add(current ? "本板块内容" : "全部内容", route, true);
+  if (route.all && (current || Number(section.show_all) !== 0)) add(current ? "本板块内容" : "全部内容", route, true);
 }
 function playPersonalSpaceEntrance() {
   if (androidApp || personalSpaceRoute.category || personalSpaceMotionReduced()) return;
@@ -207,22 +207,24 @@ function renderPersonalSpace({ entrance = false, hideContent = false } = {}) {
   const lockedParent = subsectionAncestorsForSpace(section.id, current).find(item => item.locked);
   if (section.locked || lockedParent) { lockedContentNotice(host, section.locked ? "section" : "subsection", section.locked ? section : lockedParent); return; }
   const children = subsections.filter(item => (item.parent_id || "") === (current?.id || ""));
-  if (route.category !== "works" && children.length && !route.all) {
+  const hideAll = !current && Number(section.show_all) === 0 && route.category !== "works" && children.length > 0;
+  if (route.category !== "works" && children.length && (!route.all || hideAll)) {
     page.dataset.psLevel = current ? "3" : "2";
-    // Existing articles saved directly in the parent remain reachable, as do
-    // the Studio '全部' setting and the mixed legacy sections.
-    if (Number(section.show_all) !== 0 || current || personalSpaceHasDirectContent(section.id)) {
+    if (!hideAll) {
       personalSpaceRow(host, { name: current ? "本板块内容" : "全部内容", description: current ? "查看这个板块及其下属板块的内容。" : "按发布时间浏览本大板块中的全部内容。" },
         { ...route, all: true }, Boolean(current));
     }
     children.forEach(item => personalSpaceRow(host, item, { category: route.category, sectionId: section.id, subsectionId: item.id }, Boolean(current)));
-    return;
+    if (!hideAll || !personalSpaceHasDirectContent(section.id)) return;
+    const directTitle = document.createElement("h3");
+    directTitle.textContent = "直属内容";
+    host.append(directTitle);
   }
   page.dataset.psLevel = "4";
   if (current?.description || section.description) {
     const note = document.createElement("p"); note.className = "ps-content-description"; note.textContent = current?.description || section.description; host.append(note);
   }
-  const selected = route.all && !current ? "all" : current?.id || "all";
+  const selected = hideAll ? "~direct" : current?.id || "all";
   if (route.category === "resources") {
     if (state.resourcePanelNode) host.append(state.resourcePanelNode);
     renderOrganizedResources(selected); return;
@@ -289,6 +291,84 @@ function personalSpaceHasDirectContent(sectionId) {
   const items = activePortfolioCategory === "content" ? state.data?.content : activePortfolioCategory === "gallery" ? state.data?.media : organizedAssets();
   return (items || []).some(item => item.section_id === sectionId && !item.subsection_id);
 }
+// Use tiny backing images while the compositor repaints a fast-scrolling grid.
+async function galleryTileUrl(image, original, url, signal) {
+  const width = original.naturalWidth;
+  const height = original.naturalHeight;
+  const card = image.parentElement;
+  const edge = Math.min(576, Math.max(320, Math.round(card.clientWidth * 1.5)));
+  const scale = Math.min(1, edge / Math.max(width, height));
+  const canvas = document.createElement("canvas");
+  const context = canvas.getContext("2d");
+  if (!context || !width || !height) return url;
+  try {
+    const draw = ratio => {
+      canvas.width = Math.max(1, Math.round(width * ratio));
+      canvas.height = Math.max(1, Math.round(height * ratio));
+      context.drawImage(original, 0, 0, canvas.width, canvas.height);
+    };
+    // Preserve geometry for masonry and row layouts even during decoding.
+    image.style.aspectRatio = width + " / " + height;
+    draw(Math.min(1, 32 / Math.max(width, height)));
+    card.style.backgroundImage = "url(" + canvas.toDataURL("image/webp", 0.55) + ")";
+    let tile = url;
+    if (scale < 1) {
+      draw(scale);
+      const small = await new Promise(resolve => canvas.toBlob(resolve, "image/webp", 0.84));
+      if (signal.aborted || !image.isConnected) return;
+      if (small) {
+        tile = URL.createObjectURL(small);
+        signal.addEventListener("abort", () => URL.revokeObjectURL(tile), { once: true });
+      }
+    }
+    return tile;
+  } finally {
+    canvas.width = canvas.height = 0;
+  }
+}
+
+// Keep visible requests at the front while two workers fill the rest of the album.
+function prepareGallery(gallery) {
+  personalSpaceRequests = new AbortController();
+  const { signal } = personalSpaceRequests;
+  const pending = new Set(gallery.querySelectorAll("img[data-tile-source]"));
+  if (typeof HTMLImageElement === "undefined" || typeof HTMLImageElement.prototype.decode !== "function") {
+    for (const image of pending) {
+      image.loading = "lazy";
+      image.src = image.dataset.tileSource;
+    }
+    return;
+  }
+  const near = new Set();
+  if (typeof IntersectionObserver === "function") {
+    personalSpaceObserver = new IntersectionObserver(entries => {
+      for (const { target, isIntersecting } of entries) {
+        if (isIntersecting && pending.has(target)) near.add(target);
+        else near.delete(target);
+      }
+    }, { rootMargin: "125% 0px" });
+    pending.forEach(image => personalSpaceObserver.observe(image));
+  }
+  async function fill() {
+    while (pending.size && !signal.aborted) {
+      const image = (near.size ? near : pending).values().next().value;
+      pending.delete(image);
+      near.delete(image);
+      personalSpaceObserver?.unobserve(image);
+      const source = image.dataset.tileSource;
+      image.src = source;
+      try {
+        await image.decode();
+        if (signal.aborted || !image.isConnected) return;
+        const tile = await galleryTileUrl(image, image, source, signal);
+        if (!signal.aborted && tile && tile !== source) image.src = tile;
+      } catch { /* Leave the original preview in place if resizing is unavailable. */ }
+    }
+  }
+  fill();
+  fill();
+}
+
 function renderPersonalSpaceGallery(host, section, current, selected) {
   const photos = (state.data?.media || []).filter(item => item.section_id === section.id && subsectionMatches(item.subsection_id, selected));
   const gallery = document.createElement("div");
@@ -296,7 +376,10 @@ function renderPersonalSpaceGallery(host, section, current, selected) {
   photos.forEach(photo => {
     const card = document.createElement("div"); card.className = `photo-card${photo.locked ? " is-locked" : ""}`; card.tabIndex = 0; card.setAttribute("role", "button");
     card.setAttribute("aria-label", photo.locked ? "解锁照片" : `查看照片：${photo.caption || photo.filename}`);
-    const image = document.createElement("img"); image.loading = "lazy"; image.decoding = "async"; image.src = protectedMediaUrl(photo.previewUrl || photo.url); image.alt = photo.caption || "照片";
+    const image = document.createElement("img");
+    image.decoding = "async";
+    image.dataset.tileSource = protectedMediaUrl(photo.previewUrl || photo.url);
+    image.alt = photo.caption || "照片";
     const name = document.createElement("span"); name.className = "photo-name"; name.textContent = `${photo.caption || photo.filename}${photo.note ? ` · ${photo.note}` : ""}${photo.locked ? " · 已锁定" : ""}`;
     card.append(image, name);
     const open = () => {
@@ -305,7 +388,9 @@ function renderPersonalSpaceGallery(host, section, current, selected) {
     };
     card.addEventListener("click", open); card.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); open(); } }); gallery.append(card);
   });
-  if (!photos.length) gallery.append(empty("这个板块还没有可查看的照片。")); host.append(gallery);
+  if (!photos.length) gallery.append(empty("这个板块还没有可查看的照片。"));
+  host.append(gallery);
+  if (typeof mobileReading === "undefined") prepareGallery(gallery);
 }
 function personalSpaceDate(value) {
   const date = new Date(value);

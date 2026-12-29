@@ -63,16 +63,86 @@ function readUploadPhotoBytes(file, signal) {
     } else Promise.resolve().then(() => file.arrayBuffer()).then(bytes => finish(resolve, bytes), error => finish(reject, error));
   });
 }
+// A Live Photo may arrive as one Android Motion Photo or as two Apple
+// originals. Keep a strict one-to-one filename match within each selection.
+const motionPartners = new WeakMap();
+const motionDecisions = new WeakMap();
+function pairStudioPhotos(files) {
+  const all = Array.from(files);
+  const stem = file => file.name.replace(/\.[^.]+$/, "").toLowerCase();
+  const movie = file => /\.(mov|mp4)$/i.test(file.name);
+  const paired = new Set();
+  for (const clip of all.filter(movie)) {
+    const images = all.filter(file => /\.(jpe?g|heic|heif|avif)$/i.test(file.name) && stem(file) === stem(clip));
+    if (images.length !== 1 || all.filter(file => movie(file) && stem(file) === stem(clip)).length !== 1) continue;
+    motionPartners.set(images[0], clip);
+    paired.add(clip);
+  }
+  return all.filter(file => !paired.has(file));
+}
+
+function embeddedMovie(bytes) {
+  const buffer = new Uint8Array(bytes);
+  const view = new DataView(bytes);
+  // Skip an HEIC/AVIF container's own ftyp. Only an MP4/MOV with both
+  // media data and movie metadata can be a motion component.
+  for (let pos = buffer.indexOf(102, 12); pos >= 0 && pos + 12 < buffer.length; pos = buffer.indexOf(102, pos + 1)) {
+    if (view.getUint32(pos) !== 0x66747970) continue;
+    let movie = false, media = false;
+    for (let i = pos - 4; i + 8 <= buffer.length;) {
+      const size = view.getUint32(i);
+      if (size < 8 || i + size > buffer.length) break;
+      const type = view.getUint32(i + 4);
+      if (type === 0x6d6f6f76) movie = true;
+      if (type === 0x6d646174) media = true;
+      if (movie && media) return pos - 4;
+      i += size;
+    }
+  }
+  return 0;
+}
+
+async function prepareMotionUpload(file, bytes, signal) {
+  const partner = motionPartners.get(file);
+  const offset = embeddedMovie(bytes);
+  if (!partner && !offset) return { bytes };
+  if (!motionDecisions.has(file)) {
+    motionDecisions.set(file, confirm(file.name + "\n是否上传动态照片？\n确定会保留动态视频，取消只上传静态照片。"));
+  }
+  if (!motionDecisions.get(file)) {
+    if (!offset) return { bytes };
+    // Remove the mpvd box header in a HEIF Motion Photo too.
+    const mpvd = offset >= 8 && new DataView(bytes).getUint32(offset - 4) === 0x6d707664;
+    return { bytes: bytes.slice(0, mpvd ? offset - 8 : offset) };
+  }
+  if (offset) return { bytes, motion: "embedded", offset };
+  if (bytes.byteLength + partner.size > 20 * 1024 * 1024) throw Error("照片和配对视频合计不能超过 20 MB");
+  const video = await readUploadPhotoBytes(partner, signal);
+  const combined = await new Blob([bytes, video]).arrayBuffer();
+  return { bytes: combined, motion: /\.mov$/i.test(partner.name) ? "mov" : "mp4", offset: bytes.byteLength };
+}
+
+function appendMotionFields(form, snapshot) {
+  if (!snapshot.motion) return;
+  form.set("motion", snapshot.motion);
+  form.set("motionOffset", String(snapshot.offset));
+}
+
 async function snapshotUploadPhoto(file, signal) {
   uploadAborted(signal);
   let bytes;
   try { bytes = await readUploadPhotoBytes(file, signal); } catch (error) { if (error.cancelled || error.code === "UPLOAD_FILE_READ") throw error; throw uploadFileReadError(error); }
   uploadAborted(signal);
   if (bytes.byteLength !== file.size) throw uploadFileReadError();
+  const motion = await prepareMotionUpload(file, bytes, signal);
+  bytes = motion.bytes;
+  uploadAborted(signal);
   const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map(value => value.toString(16).padStart(2, "0")).join("");
   uploadAborted(signal);
   // The POST and retries use immutable bytes, not a temporary Android/iOS photo-provider handle.
-  return { file: new File([bytes], file.name, { type: photoMimeType(file), lastModified: file.lastModified }), hash };
+  const upload = new File([bytes], file.name, { type: photoMimeType(file), lastModified: file.lastModified });
+  const still = motion.motion ? new File([upload.slice(0, motion.offset)], file.name, { type: upload.type }) : upload;
+  return { file: upload, still, hash, motion: motion.motion, offset: motion.offset };
 }
 async function postStudioPhoto(file, fields, { signal, scope = "section", requiredPreview = true, confirmDuplicate = false } = {}) {
   const batch = signal ? null : beginStudioUploadBatch(); if (!signal) signal = batch.signal;
@@ -88,15 +158,16 @@ async function postStudioPhoto(file, fields, { signal, scope = "section", requir
         job.setState("正在读取原片并生成预览…"); await yieldUploadThread();
         const snapshot = await snapshotUploadPhoto(file, controller.signal);
         form = new FormData(); form.append("file", snapshot.file, file.name);
+        appendMotionFields(form, snapshot);
         Object.entries(fields).forEach(([key, value]) => form.append(key, String(value ?? "")));
         form.append("uploadToken", token);
-        const prepared = await preparePhotoInWorker(snapshot.file, { signal: controller.signal });
+        const prepared = await preparePhotoInWorker(snapshot.still, { signal: controller.signal });
         uploadAborted(controller.signal);
         if (prepared?.preview && prepared?.mosaic) {
           form.append("preview", prepared.preview, "preview.webp"); form.append("mosaic", prepared.mosaic, "mosaic.webp");
-        } else await appendCompressedPreview(form, snapshot.file, { required: requiredPreview || isHeicPhoto(file) });
+        } else await appendCompressedPreview(form, snapshot.still, { required: requiredPreview || isHeicPhoto(file) });
         if (globalThis.preservePhotoHDR && form.has("preview")) {
-          const preview = await globalThis.preservePhotoHDR(snapshot.file, form.get("preview"));
+          const preview = await globalThis.preservePhotoHDR(snapshot.still, form.get("preview"));
           form.set("preview", preview, preview.name);
         }
         uploadAborted(controller.signal); break;
@@ -125,6 +196,7 @@ async function postStudioPhoto(file, fields, { signal, scope = "section", requir
   } finally { batch?.finish(); }
 }
 async function runSectionPhotoUploads(files, context, noticeId) {
+  files = pairStudioPhotos(files);
   if (!files.length) return;
   const batch = beginStudioUploadBatch(); const notice = document.getElementById(noticeId);
   let completed = 0; const failures = [];

@@ -87,10 +87,8 @@
 
   // 仅在 HTTPS/本机安全环境中注册；失败不会阻断普通网页访问。
   if ("serviceWorker" in navigator && window.isSecureContext) {
-    window.addEventListener("load", () => {
-      navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" })
-        .catch(() => { /* 不让安装组件故障影响网站主体。 */ });
-    }, { once: true });
+    navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" })
+      .catch(() => { /* 站点仍可使用原生播放器。 */ });
   }
 
   window.XYJPWA = Object.freeze({

@@ -129,3 +129,25 @@
   #portfolio .ps-landing { padding-top: 24px; gap: 0; }
   #portfolio .ps-landing .ps-entry + .ps-entry { margin-top: 14px; }
 }
+
+@media (pointer: coarse), (max-width: 1050px) {
+  /* A scrolling photo wall should not create a blurred layer per cell. */
+  #portfolio .ps-gallery .photo-card {
+    contain: paint;
+    background-position: center !important;
+    background-size: cover !important;
+  }
+  #portfolio .ps-gallery .photo-card,
+  #portfolio .ps-gallery .photo-card img,
+  #portfolio .ps-gallery .photo-card .photo-name {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    filter: none !important;
+    box-shadow: none !important;
+  }
+  #portfolio .ps-gallery .photo-card img {
+    display: block;
+    transform: none !important;
+    transition: none !important;
+  }
+}

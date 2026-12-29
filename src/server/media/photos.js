@@ -1,3 +1,4 @@
+import { motionPrefix } from "./motion-photo.js";
 /** Studio 照片上传、压缩预览、查重、移动和删除。 */
 import { portfolioSectionRecord, subsectionIdForSection } from "../content/board-lookup.js";
 import {
@@ -66,7 +67,9 @@ async function uploadMedia(request, env) {
 
   const id = crypto.randomUUID();
   const safeName = file.name.replace(/[^\p{L}\p{N}._-]+/gu, "-").slice(-120) || `${id}.img`;
-  const objectKey = `media/${new Date().toISOString().slice(0, 10)}/${id}-${safeName}`;
+  const motion = await motionPrefix(form, file);
+  if (motion && !previewFile) throw new HttpError(400, "动态照片需要静态预览");
+  const objectKey = `media/${new Date().toISOString().slice(0, 10)}/${motion}${id}-${safeName}`;
   const previewObjectKey = previewFile ? `previews/${new Date().toISOString().slice(0, 10)}/${id}.${extension}` : null;
   const mosaicObjectKey = mosaicFile ? `mosaics/${id}.webp` : null;
   const albumId = validId(form.get("albumId")) ? String(form.get("albumId")) : null;

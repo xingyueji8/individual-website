@@ -334,3 +334,116 @@
 #studio .article-workspace.is-work-note ~ #article-assets-panel,
 #studio .article-workspace.is-work-note ~ #content-section-assets-panel { display:none !important; }
 #work-text { min-height: 9em; resize: vertical; }
+
+/* Writing, publishing and managing a collection use different parts of the same form. */
+#studio .web-board-picker { display:none; }
+#studio .publication-options {
+  grid-column:1 / -1; border:1px solid var(--line); border-radius:14px;
+  padding:14px; min-width:0; margin-top:4px;
+}
+#studio .publication-options summary { cursor:pointer; font-weight:650; overflow-wrap:anywhere; }
+#studio .publication-options > .form-grid { margin-top:16px; }
+#studio .editor-insert { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:6px 0 12px; }
+#studio .editor-insert button { border-radius:10px; padding:10px 14px; color:var(--ink); font:inherit; font-weight:650; background:var(--paper); border:1px solid var(--line); }
+#studio .editor-insert #insert-image { color:white; background:#25636a; }
+#studio #view-sections .content-category-tabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); align-items:center; }
+#studio .content-manager-toolbar small, #studio .content-hub-index { display:none; }
+#studio #view-sections .content-workspace-main,
+#studio #view-sections .content-inline-view, #studio #view-sections .field,
+#studio #view-sections .panel, #studio #content-form .editor, #studio #content-form .toolbar,
+#studio #content-form .form-grid, #studio #view-sections .actions, #studio #view-sections .article-workspace {
+  min-width:0; max-width:100%; box-sizing:border-box;
+}
+#studio #content-editor { overflow-x:auto; overflow-wrap:anywhere; }
+#studio #content-editor img, #studio #content-editor video, #studio #content-editor iframe { max-width:100% !important; height:auto; }
+#studio #content-editor pre { white-space:pre-wrap; }
+#studio #content-form .toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+#studio #content-form .toolbar > * { min-width:0; max-width:100%; }
+#studio #content-form .toolbar select { flex:1 1 105px; width:auto; }
+#studio #content-form .article-cover-controls { display:flex; flex-wrap:wrap; gap:8px; }
+#studio #content-form .article-cover-controls select { min-width:0; flex:1 1 220px; }
+#studio #content-form > .actions { display:flex; gap:8px; flex-wrap:wrap; }
+#studio #content-form > .actions .btn { min-height:42px; }
+#studio #view-sections .article-workspace.is-editing { grid-template-columns:minmax(0,1fr); }
+#studio #view-sections .article-workspace.is-editing > .article-list-panel { display:none; }
+#studio #view-sections.studio-writing #content-section-assets-panel { display:none; }
+#studio #view-sections.studio-writing #content-inline-scope { overflow-wrap:anywhere; }
+#studio .photo-drop-zone small { overflow-wrap:anywhere; line-height:1.55; }
+@media (max-width:1050px) {
+  #studio #view-sections .web-board-picker { display:block; width:100%; }
+  #studio #studio-content-navigation.web-folded { display:none !important; }
+  #studio .workspace #view-sections.studio-writing .content-manager-toolbar,
+  #studio .workspace #view-sections.studio-writing #studio-content-navigation,
+  #studio .workspace #view-sections.studio-writing .app-board-picker,
+  #studio .workspace #view-sections.studio-writing .web-board-picker,
+  #studio .workspace #view-sections.studio-writing .content-selection-header,
+  #studio .workspace #view-sections #content-panels-both { display:none !important; }
+  #studio .workspace #view-sections .content-manager-title-row { display:grid; grid-template-columns:minmax(0,1fr) auto; }
+  #studio .workspace #view-sections .content-category-tabs { grid-column:1/-1; grid-row:2; gap:5px; width:100%; }
+  #studio .workspace #view-sections .content-category-tabs .btn { padding-inline:2px; min-width:0; white-space:nowrap; font-size:clamp(11px,3.1vw,15px); }
+  #studio .workspace #view-sections #content-panel-controls:not([hidden]) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; }
+  #studio .workspace #view-sections #content-panel-controls[hidden] { display:none; }
+  #studio .workspace #view-sections,
+  #studio .workspace #view-sections .content-workbench, #studio .workspace #view-sections .content-manager-layout,
+  #studio .workspace #view-sections .form-grid, #studio .workspace #view-sections .article-workspace {
+    grid-template-columns:minmax(0,1fr) !important;
+    min-width:0; width:100%; max-width:100%;
+  }
+  #studio #view-sections .wide { grid-column:1/-1 !important; }
+  #studio #view-sections .content-catalog, #studio #view-sections .content-selection-header,
+  #studio #view-sections .content-inline-heading, #studio #view-sections .manager-form-heading,
+  #studio #view-sections .content-selection-heading, #studio #view-sections .content-selection-heading > div,
+  #studio #view-sections #content-editor-panel, #studio #view-sections #content-document-pane {
+    min-width:0; max-width:100%; flex-wrap:wrap; overflow-wrap:anywhere;
+  }
+  #studio #view-sections input:not([type=checkbox]):not([type=radio]), #studio #view-sections select,
+  #studio #view-sections textarea, #studio #view-sections button { min-width:0; max-width:100%; box-sizing:border-box; }
+  #studio #view-sections button { white-space:normal; overflow-wrap:anywhere; }
+  #studio .workspace #view-sections #content-form { padding:clamp(10px,3.6vw,18px); }
+  #studio .workspace #view-sections .article-cover-controls select { flex-basis:100%; width:100%; }
+  #studio #view-sections .editor-insert { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; }
+  #studio #view-sections .editor-insert button { padding:9px 2px; font-size:clamp(12px,3.2vw,15px); }
+  #studio #view-sections #content-form .manager-form-heading { position:static; display:flex; gap:8px; justify-content:space-between; }
+  #studio #content-form .toolbar { gap:5px; }
+  #studio #content-form .toolbar button { padding:7px 9px; }
+  #studio .workspace #view-sections #content-editor { min-height:38vh; padding:12px; }
+  #studio #content-form > .actions .btn { flex:1 1 92px; padding-inline:5px; }
+}
+
+#studio #content-form .toolbar { border-radius:12px; border:1px solid var(--line); }
+#studio #content-form .article-image-hint { display:block; margin:10px 0; line-height:1.6; }
+#studio #content-form .editor-insert input[hidden] { display:none !important; }
+#studio #content-form .editor-insert button { font-family:system-ui,sans-serif; }
+:root[data-theme="dark"] #studio .workspace #content-form .toolbar,
+:root[data-theme="dark"] #studio .workspace #content-form input:not([type="color"]),
+:root[data-theme="dark"] #studio .workspace #content-form textarea {
+  color:#eff7f8 !important; background:#15272f !important; border-color:#435862 !important;
+}
+:root[data-theme="dark"] #studio .workspace #content-form .toolbar button,
+:root[data-theme="dark"] #studio .workspace #content-form .toolbar select,
+:root[data-theme="dark"] #studio .workspace #content-form .toolbar label,
+:root[data-theme="dark"] #studio .workspace #content-form .article-cover-controls select,
+:root[data-theme="dark"] #studio .workspace #content-form .publication-options select,
+:root[data-theme="dark"] #studio .workspace .studio-topbar-actions a {
+  background:#29434d !important; border-color:#4c6570 !important; color:#f1fafb !important;
+}
+#studio #content-form .editor-insert + .toolbar .editor-color-control { white-space:nowrap; }
+@media (max-width:590px) {
+  #studio .workspace #content-form .toolbar > select { order:-1; flex:1 1 32%; }
+  #studio #content-form .toolbar > .editor-color-control { order:-1; }
+  #studio .workspace #content-form .toolbar > button { flex:1 0 auto; font:600 14px system-ui,sans-serif; }
+  #studio .workspace #content-form .toolbar > button b,
+  #studio .workspace #content-form .toolbar > button i { color:inherit; }
+}
+
+#studio .studio-shortcuts { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr)); gap:12px; }
+#studio .studio-shortcuts button {
+  padding:18px 12px; border:1px solid var(--line); background:var(--paper); color:var(--ink);
+  text-align:left; cursor:pointer; font:650 16px system-ui,sans-serif; border-radius:12px;
+}
+#studio .studio-shortcuts button::after { content:"›"; float:right; color:var(--muted); }
+#studio .studio-shortcuts button:hover { background:rgba(96,176,182,.2); }
+@media (max-width:600px) {
+  #studio .studio-shortcuts { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  #studio .studio-shortcuts button { font-size:14px; padding:14px 8px; }
+}

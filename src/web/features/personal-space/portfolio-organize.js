@@ -96,6 +96,7 @@ async function ensureContentUnlocked(kind, item) {
   finally { contentUnlockInProgress = false; }
 }
 function subsectionMatches(itemId, selected) {
+  if (selected === "~direct") return !itemId;
   if (!selected || selected === "all") return true;
   if (itemId === selected) return true;
   return (state.data?.subsections || []).some(item => item.id === itemId && item.parent_id === selected);

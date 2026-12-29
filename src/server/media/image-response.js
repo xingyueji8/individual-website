@@ -1,4 +1,5 @@
 /** 从 R2 输出图片预览、原图或锁定占位图。 */
+import { motionInfo, serveMotion, pairedDownload } from "./motion-photo.js";
 import { hdrInfo } from "./hdr.js";
 import { entryBackgroundPhotos, readEntryBackgroundConfig } from "../content/background-selection.js";
 import { contentSecurity } from "../content/permissions.js";
@@ -58,9 +59,14 @@ export async function serveMedia(request, env, id, share = null) {
   // requireView already checks the complete ancestor graph and selected users.
   // 公开查看不等于公开下载，读取原片仍须满足全部下载限制。
   if (requestsOriginal) security.requireView("media", id, { download: true });
+  const live = motionInfo(media.object_key);
+  if (params.get("motion") === "1") {
+    if (isPublicBackground || !live) throw new HttpError(404, "没有动态照片");
+    return serveMotion(request, env.BUCKET, media, live, wantsDownload);
+  }
   const hdrPreview = media.preview_object_key?.endsWith(".hdr.jpg") || false;
   if (request.method === "GET" && !requestsOriginal && !isPublicBackground && params.get("hdr") === "1") {
-    return hdrInfo(env.BUCKET, media.object_key, { original: security.canDownload("media", id), hdrPreview });
+    return hdrInfo(env.BUCKET, media.object_key, { original: security.canDownload("media", id), hdrPreview, live: live?.mode });
   }
   // 下载和有权限的原片展示始终取 object_key。
   const usePreview = !requestsOriginal && Boolean(media.preview_object_key);
@@ -97,6 +103,25 @@ export async function serveMedia(request, env, id, share = null) {
     "Content-Disposition",
     `${wantsDownload ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(preview ? previewName : media.filename)}`,
   );
+  if (!preview && live && live.mode !== "embedded") {
+    if (wantsDownload && request.method === "HEAD") {
+      headers.set("Content-Type", "application/zip");
+      headers.delete("Content-Length");
+      headers.set("Content-Disposition", "attachment; filename*=UTF-8''" + encodeURIComponent(media.filename.replace(/\.[^.]+$/, "") + ".zip"));
+      return new Response(null, { headers });
+    }
+    const range = { offset: 0, length: live.start };
+    if (!wantsDownload) headers.set("Content-Length", String(range.length));
+    if (request.method === "HEAD") return new Response(null, { headers });
+    if (wantsDownload && !metadataOnly) return pairedDownload(object, media, live, headers);
+    if (!metadataOnly) await object.body.cancel();
+    const result = await env.BUCKET.get(media.object_key, {
+      onlyIf: { etagMatches: object.etag }, ...(wantsDownload ? {} : { range }),
+    });
+    if (!result?.body) throw new HttpError(412, "动态照片已更新");
+    if (wantsDownload) return pairedDownload(result, media, live, headers);
+    return new Response(result.body, { headers });
+  }
   if (request.method === "HEAD") return new Response(null, { headers });
   if (!metadataOnly) return new Response(object.body, { headers });
   const fresh = await env.BUCKET.get(objectKey, { onlyIf: { etagMatches: object.etag } });

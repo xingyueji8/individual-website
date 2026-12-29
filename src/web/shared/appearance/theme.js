@@ -108,11 +108,15 @@
   const initial = readSavedPreference();
   apply(initial.preference, { announce: false, persist: initial.migrated });
   function refreshSystemTheme() {
-    if (root.dataset.themePreference === "system") apply("system");
+    const next = systemDark.matches ? "dark" : "light";
+    if (root.dataset.themePreference === "system" && root.dataset.theme !== next) apply("system");
   }
   if (systemDark.addEventListener) systemDark.addEventListener("change", refreshSystemTheme);
   else if (systemDark.addListener) systemDark.addListener(refreshSystemTheme);
   window.addEventListener("pageshow", refreshSystemTheme);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) refreshSystemTheme();
+  });
   window.addEventListener("storage", (event) => {
     if (event.key !== STORAGE_KEY) return;
     apply(event.newValue);

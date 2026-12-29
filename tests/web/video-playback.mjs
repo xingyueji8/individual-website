@@ -147,3 +147,55 @@ assert.equal(manual.src,"/480.mp4");
 assert.equal(manual.loads,1);
 selection.dispose();
 console.log("HDR preference, fallback and manual selection passed");
+
+// A tiny player read should trigger a continuous fill, not just one short range.
+const workerEvents = {};
+const origin = "https://example.org";
+const total = 9 * 1024 * 1024 + 91;
+const calls = [];
+const worker = vm.createContext({
+  self: { location: { origin }, addEventListener: (key, handler) => { workerEvents[key] = handler; } },
+  setTimeout, clearTimeout, URL, Headers, Response, ReadableStream, AbortController, Blob,
+  async fetch(url, init) {
+    assert.equal(url, origin + "/files/demo?variant=720p");
+    const [,from,to] = /^bytes=(\d+)-(\d+)$/.exec(init.headers.Range);
+    const first = Number(from), last = Math.min(Number(to), total - 1);
+    if (first) assert.equal(init.headers["If-Match"], '"v1"');
+    calls.push([first, last]);
+    const body = new Uint8Array(last - first + 1).fill(first >> 17);
+    return new Response(body, {status:206, headers: {
+      "Content-Type":"video/mp4", "Content-Range":"bytes " + first + "-" + last + "/" + total, ETag:'"v1"'
+    }});
+  }
+});
+vm.runInContext(await readFile("dist/public/sw.js", "utf8"), worker);
+const marker = "a".repeat(32);
+function videoRead(range, extra = "") {
+  let reply, done;
+  const request = new Request(origin + "/files/demo?variant=720p&xyjPlay=" + marker + extra, { headers: { Range:range } });
+  Object.defineProperty(request, "destination", { value: "video" });
+  workerEvents.fetch({ clientId:"owner", request, waitUntil: task => { done=task; }, respondWith: task => { reply=task; } });
+  return { reply, done };
+}
+assert.equal(videoRead("bytes=0-1", "&download=1").reply, undefined);
+const initial = videoRead("bytes=0-99");
+try {
+  const first = await initial.reply;
+  assert.equal(first.status, 206);
+  assert.equal(first.headers.get("Cache-Control"), "private, no-store");
+  assert.equal((await first.arrayBuffer()).byteLength,100);
+  await initial.done;
+  const ordered = calls.slice().sort((a,b)=>a[0]-b[0]);
+  assert.equal(ordered.reduce((next,[from,to]) => {assert.equal(from,next);return to+1;}, 0), total);
+  const seek = await videoRead("bytes=131070-131073").reply;
+  assert.deepEqual([...new Uint8Array(await seek.arrayBuffer())], [0,0,1,1]);
+  assert.equal((await (await videoRead("bytes=-8").reply).arrayBuffer()).byteLength,8);
+  assert.equal((await videoRead("bytes="+total+"-").reply).status,416);
+  assert.equal(calls.length, ordered.length);
+  workerEvents.message({source:{id:"other"},data:{id:marker,type:"video-release"}});
+  assert.equal(vm.runInContext("previews.size",worker),1);
+} finally {
+  workerEvents.message({source:{id:"owner"},data:{id:marker,type:"video-release"}});
+}
+assert.equal(vm.runInContext("previews.size", worker),0);
+console.log("continuous range fill, seek, isolation and cleanup passed");

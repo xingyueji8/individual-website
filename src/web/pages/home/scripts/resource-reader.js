@@ -100,11 +100,24 @@
       const generation = state.resourceSourceGeneration = (state.resourceSourceGeneration || 0) + 1;
       state.hlsSourceCancel?.();state.hlsSourceCancel=null;
       state.hlsPlayer?.destroy?.(); state.hlsPlayer = null;
-      if (!hls || video.canPlayType("application/vnd.apple.mpegurl")) { video.src = source; video.load(); return; }
-      const Hls = await loadHlsLibrary();
+      const nativeHls = hls && video.canPlayType("application/vnd.apple.mpegurl");
+      if (!hls || (nativeHls && (!globalThis.MediaSource || /Apple/.test(navigator.vendor)))) {
+        video.src = source;
+        video.load();
+        return;
+      }
+      const Hls = await loadHlsLibrary().catch(error => {
+        if (!nativeHls) throw error;
+        return null;
+      });
       if (generation !== state.resourceSourceGeneration || state.activeResourceVideo !== video || !video.isConnected) return;
+      if (nativeHls && !Hls?.isSupported()) {
+        video.src = source;
+        video.load();
+        return;
+      }
       if (!Hls.isSupported()) throw new Error("当前浏览器不支持 HLS 自动画质");
-      const player = new Hls(globalThis.XYJVideo.hlsConfig()); state.hlsPlayer = player;
+      const player = globalThis.XYJVideo.createHlsPlayer(Hls); state.hlsPlayer = player;
       await new Promise((resolve,reject)=>{
         let settled=false;
         const finish=(callback,value)=>{if(settled)return;settled=true;clearTimeout(timer);state.hlsSourceCancel=null;callback(value)};
@@ -182,7 +195,7 @@
 
       const variants = (asset.variants || []).filter((item) => item.status === "ready");
       if (asset.kind === "video") {
-        const video = document.createElement("video"); video.controls = true; video.playsInline = true; video.preload = "metadata";
+        const video = document.createElement("video"); video.controls = true; video.playsInline = true; video.preload = "auto";
         video.setAttribute("controlsList", "nodownload noremoteplayback"); video.disablePictureInPicture = true;
         video.tabIndex = 0;
         video.setAttribute("aria-keyshortcuts", "ArrowLeft ArrowRight ArrowUp ArrowDown");
@@ -198,7 +211,7 @@
         videoVariants.forEach(variant=>quality.append(videoSourceButton(video,variant.url,variant.label,quality)));
         viewer.append(video);
         state.videoPlaybackController=globalThis.XYJVideo.attachPlayer(video,{
-          originalUrl:asset.url,variants:videoVariants,streamUrl:asset.stream_hls_url,preload:"metadata",
+          originalUrl:asset.url,variants:videoVariants,streamUrl:asset.stream_hls_url,preload:"auto",
           setSource:(source,options)=>setResourceVideoSource(video,source,options),
           lowerStream:()=>{const hls=state.hlsPlayer;if(!hls||!Number.isInteger(hls.currentLevel)||hls.currentLevel<=0)return false;const level=hls.currentLevel-1;hls.autoLevelCapping=level;hls.nextLevel=level;return true},
           onStatus:message=>{if(state.activeResourceVideo!==video)return;const status=document.getElementById("resource-video-status");status.hidden=false;status.textContent=message},

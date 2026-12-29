@@ -33,8 +33,8 @@ export function identifyHdr(bytes, video = false, movieBox = false) {
   return "";
 }
 
-export async function hdrInfo(bucket, key, { video = false, original = false, hdrPreview = false } = {}) {
-  if (hdrPreview) return json({ format: "Ultra HDR", original, hdrPreview });
+export async function hdrInfo(bucket, key, { video = false, original = false, hdrPreview = false, live } = {}) {
+  if (hdrPreview) return json({ format: "Ultra HDR", original, hdrPreview, live });
   const read = async (offset, length) => {
     const part = await bucket.get(key, { range: { offset, length } });
     if (!part) return null;
@@ -60,5 +60,5 @@ export async function hdrInfo(bucket, key, { video = false, original = false, hd
       }
     }
   }
-  return json({ format, original, hdrPreview });
+  return json({ format, original, hdrPreview, live });
 }

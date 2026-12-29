@@ -181,6 +181,7 @@ function syncStudioArticleEditor() {
   empty.querySelector("h3").textContent = works ? "选择作品开始编辑" : "选择文章开始编辑";
   empty.querySelector("p").textContent = works ? "点击“新建记录”发布文章或短句。" : "在列表中打开已有文章，或点击“新建文章”。";
   syncWorkFields();
+  document.getElementById("content-form").dispatchEvent(new Event("studio-fields-ready"));
 }
 function syncWorkFields() {
   const section = document.getElementById("content-section");
@@ -249,7 +250,68 @@ async function loadStudioContentData({ initial = false } = {}) {
   })();
   return studioWorkspace.loading;
 }
+function organizeStudioEditor() {
+  const form = document.getElementById("content-form");
+  if (!form || form.querySelector(".publication-options")) return;
+  const grid = form.querySelector(".form-grid");
+  const fields = ["content-section", "content-subsection", "content-status", "content-visibility",
+    "content-excerpt", "content-cover"];
+  const options = document.createElement("details");
+  options.className = "publication-options wide";
+  const summary = document.createElement("summary");
+  const optionsGrid = document.createElement("div");
+  optionsGrid.className = "form-grid";
+  options.append(summary, optionsGrid);
+  for (const id of fields) optionsGrid.append(document.getElementById(id).closest(".field"));
+  grid.append(options);
+  const updateSummary = () => {
+    const selection = id => document.getElementById(id).selectedOptions?.[0]?.textContent || "";
+    summary.textContent = ["发布设置与封面", selection("content-status"), selection("content-visibility").split("（")[0]].filter(Boolean).join(" · ");
+  };
+  form.addEventListener("change", updateSummary);
+  form.addEventListener("invalid", event => {
+    if (options.contains(event.target)) options.open = true;
+  }, true);
+  form.addEventListener("studio-fields-ready", updateSummary);
+  updateSummary();
+  const tools = form.querySelector(".toolbar");
+  const insert = document.createElement("div");
+  insert.className = "editor-insert";
+  for (const id of ["insert-image", "insert-from-files", "insert-resource"]) {
+    const button = document.getElementById(id);
+    if (button) insert.append(button);
+  }
+  insert.addEventListener("pointerdown", rememberStudioEditorSelection);
+  tools.before(insert);
+  const catalog = document.getElementById("studio-content-navigation");
+  if (!document.querySelector(".app-board-picker")) {
+    const chooser = document.createElement("button");
+    chooser.className = "btn ghost web-board-picker";
+    chooser.type = "button";
+    chooser.setAttribute("aria-controls", catalog.id);
+    const expand = value => {
+      catalog.classList.toggle("web-folded", !value);
+      chooser.setAttribute("aria-expanded", String(value));
+      chooser.textContent = value ? "收起目录" : "切换或新建板块";
+    };
+    chooser.addEventListener("click", () => expand(catalog.classList.contains("web-folded")));
+    catalog.addEventListener("click", event => {
+      if (event.target.closest("#content-structure-nav button.active, [data-studio-create]") && matchMedia("(max-width:1050px)").matches) expand(false);
+    });
+    document.querySelectorAll("[data-studio-category]").forEach(button => button.addEventListener("click", () => expand(true)));
+    catalog.before(chooser);
+    expand(true);
+  }
+}
 function initializeStudioContentWorkspace() {
+  organizeStudioEditor();
+  const editorPanel = document.getElementById("content-editor-panel");
+  const focusEditor = () => document.getElementById("view-sections").classList.toggle(
+    "studio-writing", Boolean(studioWorkspace.articleOpen && !editorPanel.hidden && studioSectionCategory === "content")
+  );
+  if (typeof MutationObserver === "function") new MutationObserver(focusEditor).observe(editorPanel, {attributes:true, attributeFilter:["hidden"]});
+  document.getElementById("content-form").addEventListener("studio-fields-ready", focusEditor);
+
   document.getElementById("work-format").addEventListener("change", syncWorkFields);
   document.getElementById("content-section").addEventListener("change", syncWorkFields);
   document.getElementById("content-board-search").addEventListener("input", event => { studioWorkspace.query = event.target.value; renderContentStructureNav(); });

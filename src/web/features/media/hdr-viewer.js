@@ -45,6 +45,106 @@
     active = null;
   }
 
+  function installLivePhoto(dialog, endpointUrl, prefix, mode, signal) {
+    const stage = dialog.querySelector(".image-stage, .share-image-stage");
+    if (!stage) return;
+    const clip = new URL(endpointUrl);
+    clip.searchParams.delete("hdr");
+    clip.searchParams.set("motion", "1");
+    const badge = document.createElement("span");
+    badge.className = "hdr-mark live-photo-mark";
+    badge.textContent = "Live Photo";
+    const player = document.createElement("video");
+    player.className = "live-photo-video";
+    player.playsInline = true;
+    player.preload = "none";
+    player.hidden = true;
+    const tools = document.createElement("div");
+    tools.className = "live-photo-tools";
+    tools.setAttribute("role", "group");
+    tools.setAttribute("aria-label", "动态照片");
+    const status = document.createElement("span");
+    status.setAttribute("role", "status");
+    for (const type of ["pointerdown", "pointermove", "pointerup", "touchstart", "touchend", "click", "dblclick"]) {
+      tools.addEventListener(type, event => event.stopPropagation());
+    }
+    function control(label, fn) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.addEventListener("click", fn);
+      tools.append(button);
+      return button;
+    }
+    function sync() {
+      play.disabled = !player.paused;
+      pause.disabled = player.paused;
+      loop.setAttribute("aria-pressed", String(player.loop));
+    }
+    async function start() {
+      if (!player.getAttribute("src")) player.src = clip.href;
+      status.textContent = "正在加载…";
+      try {
+        await player.play();
+      } catch (error) {
+        if (signal.aborted || error.name === "AbortError") return;
+        player.hidden = true;
+        status.textContent = "当前设备无法播放这段视频";
+      }
+      sync();
+    }
+    const play = control("播放", start);
+    const pause = control("暂停", () => player.pause());
+    const loop = control("循环播放", () => {
+      player.loop = !player.loop;
+      if (player.loop && player.paused) start();
+      sync();
+    });
+    player.addEventListener("playing", () => {
+      status.textContent = "";
+      player.hidden = false;
+      sync();
+    });
+    player.addEventListener("pause", sync);
+    player.addEventListener("ended", () => {
+      player.hidden = true;
+      sync();
+    });
+    player.addEventListener("error", () => {
+      if (signal.aborted) return;
+      status.textContent = "视频暂时无法播放";
+      player.hidden = true;
+      sync();
+    });
+    tools.append(status);
+    stage.append(player, tools, badge);
+    const download = document.getElementById(prefix + "download");
+    const label = download?.textContent;
+    if (download && !download.hidden) download.textContent = mode === "embedded" ? "下载动态原片" : "下载原片和视频 ZIP";
+    sync();
+    function pauseHidden() { if (document.hidden) player.pause(); }
+    document.addEventListener("visibilitychange", pauseHidden);
+    signal.addEventListener("abort", () => {
+      document.removeEventListener("visibilitychange", pauseHidden);
+      player.pause();
+      player.removeAttribute("src");
+      player.load();
+      tools.remove();
+      badge.remove();
+      player.remove();
+      if (download) download.textContent = label;
+    }, { once: true });
+  }
+
+  function highlightPhoto(signal) {
+    if (!document.documentElement?.hasAttribute("data-android-app")) return;
+    const previous = document.title;
+    document.title = "星月集 · HDR";
+    signal.addEventListener("abort", () => {
+      if (document.title === "星月集 · HDR") document.title = previous;
+    }, { once: true });
+  }
+
   async function photo(source, shared = false) {
     clear();
     const url = endpoint(source, "photo");
@@ -56,7 +156,10 @@
     const { signal } = request;
     dialog.addEventListener("close", () => { if (!dialog.open) request.abort(); }, { signal });
     const info = await metadata(url, request, 9000);
-    if (!info?.format || signal.aborted || !dialog.open) return;
+    if (!info || signal.aborted || !dialog.open) return;
+    if (info.live) installLivePhoto(dialog, url, prefix, info.live, signal);
+    if (!info.format) return;
+    highlightPhoto(signal);
 
     const badge = document.createElement("span");
     badge.className = "hdr-mark";
@@ -68,7 +171,7 @@
     const host = dialog.querySelector(shared ? ".share-image-toolbar" : ".image-stage");
     host.append(badge);
     const download = document.getElementById(prefix + "download");
-    if (download && !download.hidden) download.textContent = "下载 HDR 原片";
+    if (!info.live && download && !download.hidden) download.textContent = "下载 HDR 原片";
     let objectUrl, target, previous;
     signal.addEventListener("abort", () => {
       badge.remove();
@@ -81,7 +184,7 @@
 
     // A gain-map preview already carries the highlights. Only upgrade legacy
     // previews if the server has explicitly allowed this viewer the original.
-    if (info.hdrPreview || !info.original || !high("photo") || navigator.connection?.saveData) return;
+    if (!info.original || !high("photo") || navigator.connection?.saveData) return;
     url.searchParams.delete("hdr");
     url.searchParams.delete("preview");
     try {

@@ -16,8 +16,8 @@
   <meta name="apple-mobile-web-app-title" content="星月集">
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#111b21" media="(prefers-color-scheme: dark)">
-  <script src="/pwa.js"></script>
-  <script src="/theme.js"></script>
+  <script src="/pwa.js?v=20261228-buffer"></script>
+  <script src="/theme.js?v=20261229-live"></script>
   <style>
 <!-- @include styles/base.css -->
 <!-- @include styles/sign-in.css -->
@@ -30,16 +30,16 @@
 <!-- @include styles/control-motion.css -->
 <!-- @include styles/responsive.css -->
   </style>
-  <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/theme.css?v=20261229-live">
   <link rel="stylesheet" href="/vnext.css">
   <link rel="stylesheet" href="/material.css">
   <link rel="stylesheet" href="/organize.css">
   <link rel="stylesheet" href="/studio-background.css">
-  <link rel="stylesheet" href="/studio-navigation.css?v=20261228-works">
-  <link rel="stylesheet" href="/personal-space.css">
+  <link rel="stylesheet" href="/studio-navigation.css?v=20261229-live">
+  <link rel="stylesheet" href="/personal-space.css?v=20261229-live">
   <link rel="stylesheet" href="/mobile.css">
   <link rel="stylesheet" href="/media-performance.css?v=20261111-video-compat">
-  <link rel="stylesheet" href="/hdr-viewer.css?v=1">
+  <link rel="stylesheet" href="/hdr-viewer.css?v=20261229-live">
 </head>
 <body>
   <!-- ==================== 后台登录界面 ==================== -->
@@ -75,16 +75,22 @@
       <nav id="studio-primary-nav" class="side-nav">
         <button class="active" data-view="dashboard">概览</button>
         <div class="side-nav-group">
-          <span class="side-nav-group-title">内容管理</span>
+          <span class="side-nav-group-title">发布与维护</span>
           <button data-view="site-content">网站内容</button>
-          <button data-view="comments">评论管理</button>
+          <button data-view="changelogs">更新日志</button>
         </div>
-        <button data-view="changelogs">更新日志</button>
-        <button data-view="feedback">留言与反馈</button>
-        <button data-view="messages">用户私信</button>
-        <button data-view="visitors">游客统计</button>
-        <button data-view="users">用户与审核</button>
-        <button data-view="settings">网站设置</button>
+        <div class="side-nav-group">
+          <span class="side-nav-group-title">交流与审核</span>
+          <button data-view="comments">评论管理</button>
+          <button data-view="feedback">留言与反馈</button>
+          <button data-view="messages">用户私信</button>
+          <button data-view="users">用户与审核</button>
+        </div>
+        <div class="side-nav-group">
+          <span class="side-nav-group-title">网站管理</span>
+          <button data-view="visitors">游客统计</button>
+          <button data-view="settings">网站设置</button>
+        </div>
       </nav>
       <!-- 在当前标签页返回公开网站；不要添加 target="_blank"，否则浏览器会另开标签页或窗口。 -->
       <div class="side-footer"><a href="/">打开网站</a><button id="logout" class="btn small danger">退出登录</button></div>
@@ -116,7 +122,15 @@
       <!-- ==================== 后台概览 ==================== -->
       <section id="view-dashboard" class="view active">
         <div id="stats" class="cards"></div>
-        <div class="panel"><h3>开始发布</h3><p style="color:var(--muted);line-height:1.8">在“文章与指南”中新建内容，编辑完成后把状态改为“已发布”；更新日志采用追加方式保存，历史版本不会被覆盖。</p></div>
+        <div class="panel studio-quick-start">
+          <h3>内容管理</h3>
+          <div class="studio-shortcuts">
+            <button type="button" data-studio-category="content">文章</button>
+            <button type="button" data-studio-category="gallery">图片</button>
+            <button type="button" data-studio-category="resources">文件与视频</button>
+            <button type="button" data-studio-category="works">作品记录</button>
+          </div>
+        </div>
       </section>
 
       <!-- ==================== 网站内容分级入口 ==================== -->
@@ -149,7 +163,7 @@
                 <button class="btn small" type="button" data-studio-category="resources">文件与视频</button>
                 <button class="btn small" type="button" data-studio-category="works">作品记录</button>
               </div>
-              <button id="content-workspace-refresh" class="btn small ghost" type="button">刷新目录与内容</button>
+              <button id="content-workspace-refresh" class="btn small ghost" type="button">刷新</button>
             </div>
             <small>先从板块目录选择已有板块，再管理内容；修改名称、权限或样式，请打开“板块设置”。</small>
           </div>
@@ -172,7 +186,7 @@
             <header class="content-selection-header">
               <nav id="content-workspace-breadcrumb" aria-label="当前板块路径"></nav>
               <div class="content-selection-heading"><div><h3 id="content-selection-title">选择已有板块</h3><p id="content-selection-description" class="status"></p></div>
-                <div class="actions"><button id="rename-current-board" class="btn small ghost" type="button">重命名当前板块</button><button id="content-board-share" class="btn small ghost" type="button">分享板块</button></div>
+                <div class="actions"><button id="rename-current-board" class="btn small ghost" type="button">重命名</button><button id="content-board-share" class="btn small ghost" type="button">分享板块</button></div>
               </div>
               <div id="content-panel-controls" class="content-panel-controls" role="group" aria-label="切换内容与板块设置">
                 <button id="content-editor-open" class="btn small" type="button" data-content-panel-open="editor" aria-controls="content-editor-panel" aria-expanded="true">内容列表</button>
@@ -246,7 +260,7 @@
           <div id="content-document-pane">
           <div id="content-document-empty" class="panel content-workspace-empty"><h3>选择文章开始编辑</h3><p>在列表中找到已有文章并打开；需要写新文章时，点击“新建文章”。</p></div>
           <form id="content-form" class="panel" style="margin-top:0" hidden>
-            <div class="manager-form-heading"><h3 id="content-document-title">编辑文章</h3><button id="content-document-close" class="btn small ghost" type="button">返回文章列表</button></div>
+            <div class="manager-form-heading"><h3 id="content-document-title">编辑文章</h3><button id="content-document-close" class="btn small ghost" type="button">返回列表</button></div>
             <input id="content-id" type="hidden">
             <div class="form-grid">
               <div class="field"><label>所属大板块</label><select id="content-section"></select></div>
@@ -274,8 +288,8 @@
               <div class="field wide"><label>标题</label><input id="content-title" maxlength="120" required placeholder="输入标题"></div>
               <div class="field wide"><label>摘要</label><textarea id="content-excerpt" maxlength="500" style="min-height:75px" placeholder="列表中显示的简短介绍"></textarea></div>
               <div class="field wide"><label for="content-cover">封面图片</label>
-                <div class="article-cover-controls"><select id="content-cover" aria-label="从已上传图片中选择封面"><option value="">无封面</option></select><button id="content-cover-upload" class="btn small" type="button">上传本地封面</button><button id="content-cover-clear" class="btn small ghost" type="button">移除封面</button></div>
-                <input id="content-cover-file" class="hidden" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif,.heic,.heif">
+                <div class="article-cover-controls"><select id="content-cover" aria-label="从已上传图片中选择封面"><option value="">无封面</option></select><button id="content-cover-upload" class="btn small" type="button">相册封面</button><button type="button" class="btn small ghost" id="cover-from-files">从文件选择</button><button id="content-cover-clear" class="btn small ghost" type="button">移除封面</button></div>
+                <input id="content-cover-file" class="hidden" type="file" accept="image/*">
                 <div id="content-cover-preview" class="cover-preview article-image-drop" role="button" tabindex="0" aria-label="选择本地封面图片，或拖入一张图片"><span>点击选择本地图片，或将图片拖到这里</span></div>
                 <small>也可从上方图片库选择；支持 JPG、PNG、WebP、GIF、AVIF、HEIC/HEIF，单张最大 20MB。上传后请保存文章。</small><span id="content-cover-notice" class="status" role="status" aria-live="polite"></span>
               </div>
@@ -289,11 +303,11 @@
                   <select id="editor-font-size" class="editor-tool-select" aria-label="选中文字的字号"><option value="12">12 px</option><option value="14">14 px</option><option value="16" selected>16 px</option><option value="18">18 px</option><option value="20">20 px</option><option value="24">24 px</option><option value="28">28 px</option><option value="32">32 px</option><option value="40">40 px</option><option value="48">48 px</option></select>
                   <label class="editor-color-control">文字颜色<input id="editor-text-color" type="color" value="#203037" aria-label="选中文字的颜色"></label>
                   <button type="button" data-block="h2">H2</button><button type="button" data-block="h3">H3</button>
-                  <button type="button" data-command="insertUnorderedList">列表</button><button type="button" data-command="removeFormat">清除格式</button><button type="button" id="insert-link">链接</button><button type="button" id="insert-image">本地插图</button><button type="button" id="insert-resource">插入文档/视频</button><button type="button" id="remove-editor-resource">删除选中资源</button><button type="button" id="preview-content">预览正文</button>
+                  <button type="button" data-command="insertUnorderedList">列表</button><button type="button" data-command="removeFormat">清除格式</button><button type="button" id="insert-link">链接</button><button type="button" id="insert-image">相册插图</button><button type="button" id="insert-from-files">从文件选择</button><button type="button" id="insert-resource">文档与视频</button><button type="button" id="remove-editor-resource">删除选中资源</button><button type="button" id="preview-content">预览正文</button>
                 </div>
-                <small class="article-image-hint">点击“本地插图”，或直接把图片拖入正文；支持多张图片，也可粘贴剪贴板中的图片。</small>
+                <small class="article-image-hint">可拖入或粘贴图片。苹果实况请从文件中同时选同名照片和 MOV，安卓动态照片请选择原文件。</small>
                 <div id="content-editor" class="editor article-image-drop" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="content-editor-label"></div>
-                <input id="inline-image-input" class="hidden" type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif,.heic,.heif">
+                <input id="inline-image-input" class="hidden" type="file" multiple accept="image/*">
               </div>
             </div>
             <div class="actions"><button class="btn" type="submit">保存内容</button><button id="content-share" class="btn ghost" type="button">分享</button><button id="content-security" class="btn ghost" type="button">PDF 下载权限 / 内容锁</button><button id="delete-content" class="btn danger hidden" type="button">删除</button><span id="content-notice" class="status"></span></div>
@@ -314,7 +328,7 @@
             <button id="content-section-upload-file" class="btn small ghost" type="button">上传文件/视频</button>
             <span id="content-section-asset-notice" class="status"></span>
           </div>
-          <input id="content-section-photo-input" class="hidden" type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/avif">
+          <input id="content-section-photo-input" class="hidden" type="file" multiple accept="image/*,video/mp4,video/quicktime,.mov">
           <input id="content-section-file-input" class="hidden" type="file" multiple>
           <div id="content-section-upload-queue" class="upload-queue"></div>
           <div id="content-section-assets-list" class="asset-browser"></div>
@@ -358,7 +372,7 @@
         <form id="media-form" class="panel">
           <h3>上传图片</h3>
           <div class="form-grid">
-            <div id="photo-drop-zone" class="field photo-drop-zone"><label for="media-file">选择或拖入图片（单张最大 20MB）</label><input id="media-file" type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif,.heic,.heif"><small>电脑按住 Ctrl / ⌘ 可多选，Shift 可连续选择；也可多次选择追加。支持 HEIC/HEIF，保留原片并生成网页预览。</small></div>
+            <div id="photo-drop-zone" class="field photo-drop-zone"><label for="media-file">选择或拖入图片（单张最大 20MB）</label><input id="media-file" type="file" multiple accept="image/*"><button id="gallery-from-files" type="button" class="btn small ghost">从文件选择</button><small>实况照片请选动态原文件，或同时选择同名图片和 MOV / MP4。每组最多 20 MB。</small><small>电脑按住 Ctrl / ⌘ 可多选，Shift 可连续选择；也可多次选择追加。支持 HEIC/HEIF，保留原片并生成网页预览。</small></div>
             <div class="field"><label for="media-album">上传到图片小板块</label><select id="media-album"></select><small>可选择当前图片大板块下的任一小板块，也可以保留为“未分类”。上传完成后会自动显示目标小板块。</small></div>
             <div class="field">
               <label>照片可见范围</label>
@@ -397,7 +411,7 @@
           </div>
           <div class="actions">
             <button id="asset-share-board" class="btn small" type="button" aria-label="分享当前文件板块">分享当前板块</button>
-            <button id="asset-rename-board" class="btn small" type="button">重命名当前板块</button>
+            <button id="asset-rename-board" class="btn small" type="button">重命名</button>
             <button id="asset-new-folder" class="btn small" type="button">新建子文件夹</button>
             <button id="asset-upload-file" class="btn small" type="button">上传文件/视频</button>
             <button id="asset-upload-photo" class="btn small ghost" type="button" hidden>上传图片</button>
@@ -406,7 +420,7 @@
             <span id="asset-notice" class="status"></span>
           </div>
           <input id="asset-file-input" class="hidden" type="file" multiple>
-          <input id="asset-photo-input" class="hidden" type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/avif">
+          <input id="asset-photo-input" class="hidden" type="file" multiple accept="image/*,video/mp4,video/quicktime,.mov">
           <input id="asset-folder-input" class="hidden" type="file" webkitdirectory directory multiple>
           <input id="asset-variant-input" class="hidden" type="file">
           <input id="asset-poster-input" class="hidden" type="file" accept="image/jpeg,image/png,image/webp">
@@ -589,14 +603,14 @@
 
   <!-- 后台 JavaScript：登录验证、读取数据、保存内容和上传图片。 -->
   <script src="/hdr-preview.js?v=1"></script>
-  <script src="/studio-upload.js?v=20261225-hdr"></script>
-  <script src="/hdr-viewer.js?v=1"></script>
-  <script src="/video-playback.js?v=20261225-hdr"></script>
-  <script src="/studio-organize.js?v=20261225-hdr"></script>
+  <script src="/studio-upload.js?v=20261229-live"></script>
+  <script src="/hdr-viewer.js?v=20261229-live"></script>
+  <script src="/video-playback.js?v=20261228-buffer"></script>
+  <script src="/studio-organize.js?v=20261229-live"></script>
   <script src="/studio-share.js?v=20261107-share-mode-rename"></script>
   <script src="/studio-background.js"></script>
-  <script src="/studio-rich-text.js?v=20261111-adaptive-video"></script>
-  <script src="/studio-content.js?v=20261228-works"></script>
+  <script src="/studio-rich-text.js?v=20261229-live"></script>
+  <script src="/studio-content.js?v=20261229-live"></script>
   <script>
 <!-- @include scripts/state.js -->
 <!-- @include scripts/audience.js -->

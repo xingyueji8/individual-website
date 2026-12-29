@@ -155,7 +155,7 @@
     if (asset.kind === "video") {
       const video = document.createElement("video"); video.controls = true; video.playsInline = true; video.preload = "metadata";
       if (!state.data?.canDownload) video.setAttribute("controlsList", "nodownload");
-      if (globalThis.XYJVideo?.previewControls) playbackControls = globalThis.XYJVideo.previewControls(video, { originalUrl: asset.url, variants: asset.variants });
+      if (globalThis.XYJVideo?.previewControls) playbackControls = globalThis.XYJVideo.previewControls(video, { originalUrl: asset.url, variants: asset.variants, preload: state.data?.kind === "asset" ? "auto" : "none" });
       else video.src = globalThis.XYJVideo?.preferredVariant(asset.variants)?.url || asset.url;
       if (asset.posterUrl) video.poster = asset.posterUrl; item.prepend(video);
     }

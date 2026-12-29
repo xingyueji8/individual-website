@@ -175,6 +175,7 @@ function removePhotoSelection(entry) {
   entry.node.remove();
 }
 async function addSelectedPhotos(files) {
+  files = pairStudioPhotos(files);
   if (preparingPhotos || sendingPhotos) { alert("请等当前处理完成后再添加照片。"); return; }
   preparingPhotos = true;
   const batch = beginStudioUploadBatch();
@@ -222,12 +223,13 @@ async function preparePhotoForUpload(entry, job, batch) {
       job.setState("正在处理当前照片…"); await yieldUploadThread();
       const snapshot = await snapshotUploadPhoto(entry.file, controller.signal);
       entry.hash = snapshot.hash; entry.uploadFile = snapshot.file;
-      const prepared = await preparePhotoInWorker(snapshot.file, { signal: controller.signal });
+      entry.motion = snapshot.motion; entry.offset = snapshot.offset;
+      const prepared = await preparePhotoInWorker(snapshot.still, { signal: controller.signal });
       uploadAborted(controller.signal);
-      entry.preview = prepared?.preview || await createCompressedPreview(snapshot.file);
+      entry.preview = prepared?.preview || await createCompressedPreview(snapshot.still);
       uploadAborted(controller.signal);
       entry.mosaic = prepared?.mosaic || await createPhotoMosaic(entry.preview);
-      if (globalThis.preservePhotoHDR) entry.preview = await globalThis.preservePhotoHDR(snapshot.file, entry.preview);
+      if (globalThis.preservePhotoHDR) entry.preview = await globalThis.preservePhotoHDR(snapshot.still, entry.preview);
       uploadAborted(controller.signal);
       const [duplicate] = await api("/api/admin/media/duplicates", { method: "POST", signal: controller.signal,
         headers: { "Content-Type": "application/json" }, body: JSON.stringify({ files: [{ sha256: entry.hash, name: entry.file.name, size: entry.file.size }] }) });
@@ -271,6 +273,7 @@ async function submitPhotoUploads(event) {
         }
         job.throwIfStopped(); uploadAborted(batch.signal);
         const form = new FormData();
+        appendMotionFields(form, entry);
         form.append("file", entry.uploadFile, entry.file.name); form.append("preview", entry.preview, entry.preview.name || "preview.webp"); form.append("mosaic", entry.mosaic, "mosaic.webp");
         form.append("sectionId", sectionId); form.append("subsectionId", subsectionId); form.append("kind", "photo");
         form.append("caption", caption || entry.file.name); form.append("visibility", choice.visibility); form.append("allowedUserIds", JSON.stringify(choice.allowedUserIds));
