@@ -2,8 +2,6 @@ package cn.com.xingyueji.reader;
 
 import android.app.Activity;
 import android.app.Application;
-import android.content.Intent;
-import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.View;
@@ -13,10 +11,11 @@ import android.view.WindowManager;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebView;
+import android.net.Uri;
 
-/** Applies only to the active WebView window. Never changes system settings. */
+/** The override belongs only to the currently resumed reader window. */
 public final class PhotoDisplay extends Application implements Application.ActivityLifecycleCallbacks {
-    private Window active;
+    private Window window;
     private float previous;
     private boolean raised;
 
@@ -25,9 +24,9 @@ public final class PhotoDisplay extends Application implements Application.Activ
         registerActivityLifecycleCallbacks(this);
     }
 
-    private void highlight(boolean enable) {
-        if (active == null || raised == enable) return;
-        WindowManager.LayoutParams params = active.getAttributes();
+    void highlight(boolean enable) {
+        if (window == null || raised == enable) return;
+        WindowManager.LayoutParams params = window.getAttributes();
         if (enable) {
             previous = params.screenBrightness;
             float current = previous;
@@ -39,57 +38,23 @@ public final class PhotoDisplay extends Application implements Application.Activ
         } else {
             params.screenBrightness = previous;
         }
-        active.setAttributes(params);
+        window.setAttributes(params);
         raised = enable;
     }
 
-    private boolean isHighlight(WebView web, String title) {
-        if (web.getContext() != active.getContext() && web.getRootView() != active.getDecorView()) return false;
-        String uri = web.getUrl();
-        return uri != null && uri.startsWith("https://xingyueji.com.cn/") && "星月集 · HDR".equals(title);
+    void title(WebView web, String title) {
+        if (window == null || !web.isAttachedToWindow()) return;
+        String url = web.getUrl();
+        highlight(url != null && url.startsWith("https://xingyueji.com.cn/") && "星月集 · HDR".equals(title));
     }
 
-    private final class PhotoClient extends WebChromeClient {
-        private final WebChromeClient original;
-
-        PhotoClient(WebChromeClient original) { this.original = original; }
-
-        @Override public void onReceivedTitle(WebView view, String title) {
-            if (active != null && view.isAttachedToWindow()) highlight(isHighlight(view, title));
-            original.onReceivedTitle(view, title);
-        }
-
-        @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
-            // Keep the activity's existing result handler, including multi-selection.
-            return original.onShowFileChooser(view, callback, new FileChooserParams() {
-                public int getMode() { return params.getMode(); }
-                public String[] getAcceptTypes() { return params.getAcceptTypes(); }
-                public boolean isCaptureEnabled() { return params.isCaptureEnabled(); }
-                public CharSequence getTitle() { return params.getTitle(); }
-                public String getFilenameHint() { return params.getFilenameHint(); }
-                public Intent createIntent() {
-                    String[] types = getAcceptTypes();
-                    boolean images = types.length == 1 && "image/*".equals(types[0]);
-                    boolean files = types.length == 0 || types.length == 1 &&
-                            (types[0].isEmpty() || "*/*".equals(types[0]));
-                    if ((!images && !files) || isCaptureEnabled()) return params.createIntent();
-                    Intent pick = new Intent(images ? Intent.ACTION_GET_CONTENT : Intent.ACTION_OPEN_DOCUMENT);
-                    pick.addCategory(Intent.CATEGORY_OPENABLE);
-                    pick.setType(images ? "image/*" : "*/*");
-                    pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, getMode() == MODE_OPEN_MULTIPLE);
-                    if (pick.resolveActivity(getPackageManager()) == null) return params.createIntent();
-                    return images ? Intent.createChooser(pick, "选择相册或图库") : pick;
-                }
-            });
-        }
-    }
-
-    private void install(View view) {
+    void install(View view) {
         if (view instanceof WebView) {
             WebView web = (WebView) view;
-            WebChromeClient client = web.getWebChromeClient();
-            if (client != null && !(client instanceof PhotoClient)) web.setWebChromeClient(new PhotoClient(client));
-            if (isHighlight(web, web.getTitle())) highlight(true);
+            WebChromeClient original = web.getWebChromeClient();
+            if (original == null) return;
+            if (!(original instanceof PhotoClient)) web.setWebChromeClient(new PhotoClient(this, original));
+            title(web, web.getTitle());
         } else if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
             for (int i = 0; i < group.getChildCount(); i++) install(group.getChildAt(i));
@@ -97,17 +62,33 @@ public final class PhotoDisplay extends Application implements Application.Activ
     }
 
     @Override public void onActivityResumed(Activity activity) {
-        active = activity.getWindow();
-        install(active.getDecorView());
+        window = activity.getWindow();
+        install(window.getDecorView());
     }
     @Override public void onActivityPaused(Activity activity) {
-        if (active != activity.getWindow()) return;
+        if (window != activity.getWindow()) return;
         highlight(false);
-        active = null;
+        window = null;
     }
     public void onActivityCreated(Activity activity, Bundle state) {}
     public void onActivityStarted(Activity activity) {}
     public void onActivityStopped(Activity activity) {}
     public void onActivitySaveInstanceState(Activity activity, Bundle outState) {}
     public void onActivityDestroyed(Activity activity) {}
+}
+
+final class PhotoClient extends WebChromeClient {
+    private final PhotoDisplay owner;
+    private final WebChromeClient original;
+    PhotoClient(PhotoDisplay owner, WebChromeClient original) {
+        this.owner = owner;
+        this.original = original;
+    }
+    @Override public void onReceivedTitle(WebView web, String title) {
+        owner.title(web, title);
+        original.onReceivedTitle(web, title);
+    }
+    @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+        return original.onShowFileChooser(view, callback, params);
+    }
 }
