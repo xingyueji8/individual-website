@@ -1,7 +1,7 @@
 /** 从 D1 读取、筛选和保存站点与个人资料展示设置。 */
 import { normalizedVisibility, replaceAllowedUsers, validatedAllowedUserIds } from "./visibility.js";
 import { readJson } from "../http/request.js";
-import { HttpError } from "../http/responses.js";
+import { APP_VERSION, HttpError } from "../http/responses.js";
 import { clampMultilineText, clampText, nowIso, rows } from "../shared/values.js";
 
 /* 公开 bootstrap 只下发页面真正需要的展示设置，内部账号和机器人配置不外泄。 */
@@ -47,6 +47,13 @@ export function publicSettingsObject(settings, visibleProfileSections = Object.k
   const output = Object.fromEntries(
     Object.entries(settings || {}).filter(([key]) => PUBLIC_SETTING_KEYS.has(key)),
   );
+  // Old numeric changelog entries may predate the deployed Worker.
+  // Keep custom labels and newer versions set in Studio.
+  const version = String(output.site_version || "").trim().replace(/^v/i, "");
+  if (!version || (/^\d+(?:\.\d+)*$/.test(version) &&
+      version.localeCompare(APP_VERSION, "en", { numeric: true }) < 0)) {
+    output.site_version = APP_VERSION;
+  }
   const visible = new Set(visibleProfileSections);
   for (const [sectionKey, definition] of Object.entries(PROFILE_SECTION_DEFINITIONS)) {
     if (visible.has(sectionKey)) continue;

@@ -3,7 +3,7 @@
       const user = state.auth.user;
       const studioLink = document.querySelector(".studio-link");
       if (studioLink) {
-        studioLink.hidden = !(state.auth.authenticated && user && user.status === "approved" && user.username === "xingyueji");
+        studioLink.hidden = !(state.auth.authenticated && user && user.status === "approved" && user.username?.toLowerCase() === "xingyueji");
       }
       const navButton = document.getElementById("account-nav-button");
       const navLabel = document.getElementById("account-nav-label");
