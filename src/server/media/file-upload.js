@@ -44,9 +44,34 @@ async function abortExistingAssetUpload(env, assetId, variantLabel) {
   ]);
 }
 
-async function createAssetUpload(request, env) {
+// Queue IDs come only from the authenticated native-upload route.
+export async function createPrivateQueueUpload(env, id, filename, sizeBytes, previous) {
+  if (previous) {
+    // Reclaim only our expired/abandoned upload, never a completed asset.
+    const claim = await env.DB.prepare(
+      "UPDATE assets SET updated_at=? WHERE id=? AND updated_at=? AND status='uploading'"
+    ).bind(nowIso(), id, previous.updated_at).run();
+    if (!claim.meta.changes) throw new HttpError(409, "请重新同步进度");
+    if (previous.session) await abortExistingAssetUpload(env, id, "");
+    const removed = await env.DB.prepare(
+      "DELETE FROM assets WHERE id=? AND status='uploading' AND NOT EXISTS (SELECT 1 FROM asset_uploads WHERE asset_id=?)"
+    ).bind(id, id).run();
+    if (!removed.meta.changes) throw new HttpError(409, "任务状态有变更");
+  }
+  const types = new Map([
+    ["pdf","application/pdf"], ["mp4","video/mp4"], ["mov","video/quicktime"],
+    ["webm","video/webm"], ["mp3","audio/mpeg"], ["flac","audio/flac"], ["m4a","audio/mp4"],
+    ["png","image/png"], ["jpg","image/jpeg"], ["jpeg","image/jpeg"],
+    ["docx","application/vnd.openxmlformats-officedocument.wordprocessingml.document"]
+  ]);
+  const mimeType = types.get(filename.split(".").pop().toLowerCase()) || "application/octet-stream";
+  return createAssetUpload({
+    filename, sizeBytes, mimeType, scope: "library", visibility: "private", downloadPolicy: "member",
+  }, env, id);
+}
+
+async function createAssetUpload(body, env, queueId = "") {
   if (!env.BUCKET) throw new HttpError(503, "R2 存储桶尚未绑定");
-  const body = await readJson(request);
   const filename = safeAssetFilename(body.filename);
   const mimeType = clampText(body.mimeType, 180) || "application/octet-stream";
   const expectedSize = Number(body.sizeBytes);
@@ -98,7 +123,7 @@ async function createAssetUpload(request, env) {
       const folder = await env.DB.prepare("SELECT id FROM asset_folders WHERE id = ?").bind(folderId).first();
       if (!folder) throw new HttpError(400, "目标文件夹不存在");
     }
-    assetId = crypto.randomUUID();
+    assetId = queueId || crypto.randomUUID();
     objectKey = `assets/${datePrefix}/${assetId}/original-${filename}`;
     const displayName = clampText(body.displayName, 220) || filename;
     const visibility = normalizedVisibility(body.visibility);
@@ -160,6 +185,9 @@ async function createAssetUpload(request, env) {
     await replaceAllowedUsers(env, "asset", assetId, allowedUserIds, timestamp);
   }
 
+  const partBytes = queueId
+    ? (expectedSize > MAX_UPLOAD_PARTS * 8 * 1024 * 1024 ? 16 : 8) * 1024 * 1024
+    : ASSET_UPLOAD_PART_BYTES;
   let multipart;
   try {
     multipart = await env.BUCKET.createMultipartUpload(objectKey, {
@@ -175,7 +203,7 @@ async function createAssetUpload(request, env) {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).bind(
       sessionId, assetId, variantLabel, multipart.uploadId, objectKey, mimeType, filename,
-      expectedSize, ASSET_UPLOAD_PART_BYTES, expiresAt, timestamp,
+      expectedSize, partBytes, expiresAt, timestamp,
     ).run();
     return {
       sessionId,
@@ -183,7 +211,7 @@ async function createAssetUpload(request, env) {
       variantLabel,
       fileName: filename,
       expectedSize,
-      partSize: ASSET_UPLOAD_PART_BYTES,
+      partSize: partBytes,
       maxParts: MAX_UPLOAD_PARTS,
       maxFileBytes: MAX_ASSET_BYTES,
       uploadedParts: [],
@@ -254,7 +282,7 @@ function assetUploadSessionDto(upload, uploadedParts) {
 
 export async function adminAssetUploads(request, env, id, action, detail) {
   if (!env.BUCKET) throw new HttpError(503, "R2 存储桶尚未绑定");
-  if (request.method === "POST" && !id) return createAssetUpload(request, env);
+  if (request.method === "POST" && !id) return createAssetUpload(await readJson(request), env);
   const upload = await getAssetUpload(env, id);
 
   if (request.method === "GET" && !action) {

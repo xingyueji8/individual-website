@@ -27,6 +27,8 @@ import { contentSecurity, releaseContentGrants, unlockContent } from "../content
 import { shareHooks } from "../content/share-api.js";
 import { resolveShare, sharedContent, shareListing } from "../content/share-links.js";
 import { ensureSchema } from "../db/initialize.js";
+import { issueQueueGrant, harmonyQueue } from "../harmony/queue.js";
+import { harmonyUi } from "../harmony/update.js";
 import { androidReleaseApi } from "../android/releases.js";
 import { readJson, rejectCrossSiteMutation } from "./request.js";
 import { APP_VERSION, HttpError, json, versionedJson } from "./responses.js";
@@ -63,6 +65,7 @@ export async function handleApi(request, env, url, ctx) {
 
   // Signed UI bundles ship with the Worker. A cold D1 migration may exceed the
   // eight-second deadline in already installed Android clients.
+  if (url.pathname === "/api/harmony/ui" && request.method === "GET") return harmonyUi(url);
   if (url.pathname === "/api/android/ui" && request.method === "GET") {
     return androidReleaseApi(request, env, url);
   }
@@ -139,6 +142,12 @@ export async function handleApi(request, env, url, ctx) {
 
   await ensureSchema(env);
 
+  if (url.pathname === "/api/admin/harmony-queue" && request.method === "POST") {
+    return issueQueueGrant(request, env);
+  }
+  if (url.pathname.startsWith("/api/harmony/queue/")) {
+    return json(await harmonyQueue(request, env, url));
+  }
   if (url.pathname.startsWith("/api/android/")) return androidReleaseApi(request, env, url);
 
   if (url.pathname.startsWith("/api/shares/")) {
