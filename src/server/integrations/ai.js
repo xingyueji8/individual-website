@@ -105,15 +105,27 @@ async function buildAiContext(request, env) {
 async function fetchAiResponse(url, options, unavailableMessage) {
   let response;
   try {
-    response = await fetch(url, { ...options, redirect: "error" });
+    // 兼容现有 Worker 日期。手动接收 3xx，由下方统一拒绝，避免把密钥转发到其他地址。
+    response = await fetch(url, { ...options, redirect: "manual" });
   } catch (error) {
     console.error("AI upstream connection failed");
-    throw new HttpError(502, `${unavailableMessage}（连接失败或超时）`);
+    if (options.signal?.aborted || error?.name === "TimeoutError") {
+      throw new HttpError(504, `${unavailableMessage}（等待模型回复超时，请稍后重试）`);
+    }
+    throw new HttpError(502, `${unavailableMessage}（无法连接上游服务）`);
   }
 
   if (!response.ok) {
     console.error("AI upstream HTTP error", response.status);
-    throw new HttpError(502, `${unavailableMessage}（状态码 ${response.status}）`);
+    const status = response.status;
+    const detail = status >= 300 && status < 400 ? "已拒绝接口重定向" : {
+      401: "密钥认证失败，请检查 API Key",
+      402: "服务商账户余额不足",
+      403: "服务商拒绝访问，请检查账户及模型权限",
+      404: "请检查接口地址和模型 ID",
+      429: "请求频率或并发已达上限，请稍后重试",
+    }[status];
+    throw new HttpError(502, `${unavailableMessage}（状态码 ${status}${detail ? "，" + detail : ""}）`);
   }
   return response;
 }
@@ -121,7 +133,12 @@ async function fetchAiResponse(url, options, unavailableMessage) {
 // 非流式兼容接口仍需要 JSON，因此在连接成功后再统一解析响应体。
 async function fetchAiJson(url, options, unavailableMessage) {
   const response = await fetchAiResponse(url, options, unavailableMessage);
-  const raw = await response.text();
+  let raw;
+  try {
+    raw = await response.text();
+  } catch {
+    throw new HttpError(502, `${unavailableMessage}（${options.signal?.aborted ? "读取回复超时" : "上游连接中断"}）`);
+  }
   let result;
   try {
     result = raw ? JSON.parse(raw) : {};
@@ -205,10 +222,12 @@ export async function testAiConnection(env) {
   if (direct) {
     const body = JSON.parse(options.body);
     body.messages = [{ role: "user", content: prompt }];
+    // 连通性测试只需短答，避免思考过程占满 128 个输出 token。
+    if (new URL(url).origin === "https://api.deepseek.com") body.thinking = { type: "disabled" };
     body.max_tokens = 128;
     options.body = JSON.stringify(body);
   }
-  options.signal = AbortSignal.timeout(15_000);
+  options.signal = AbortSignal.timeout(30_000);
   const result = await fetchAiJson(url, options, "连接测试失败");
   const text = (direct ? result : result?.output)?.choices?.[0]?.message?.content || result?.answer;
   if (typeof text !== "string" || !text.trim()) throw new HttpError(502, "未收到有效回复，请检查模型名称及额度");
