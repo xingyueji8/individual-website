@@ -29,6 +29,7 @@ const FALLBACK_AI_CONTEXT = [
 const AI_FORMAT_INSTRUCTION = [
   "请使用清晰的中文纯文本回答。",
   "数学公式必须使用 LaTeX：行内公式用 \\( ... \\)，独立公式用 \\[ ... \\]。",
+  "长推导按步骤分段，每条独立等式单独展示，长等式在等号或运算符处合理换行。",
   "不要用 HTML 标签，不要把普通货币符号误写成公式。",
   "实际查找与下载由站内工具执行，下载必须经用户在资源卡片上确认。普通问答不得虚构资源、下载链接或声称已完成操作。",
 ].join(" ");
@@ -173,6 +174,10 @@ async function prepareAiRequest(request, env, sessionUser) {
 }
 
 // DeepSeek 的请求结构集中在这里，避免流式与非流式配置日后出现偏差。
+function isDeepSeek(env) {
+  return new URL(env.DEEPSEEK_API_BASE || "https://api.deepseek.com").origin === "https://api.deepseek.com";
+}
+
 function deepSeekRequestOptions(env, context, question, stream) {
   return {
     method: "POST",
@@ -183,7 +188,7 @@ function deepSeekRequestOptions(env, context, question, stream) {
     body: JSON.stringify({
       model: env.DEEPSEEK_MODEL || "deepseek-v4-flash",
       stream,
-      max_tokens: 1600,
+      max_tokens: isDeepSeek(env) ? 16384 : 4096,
       messages: [
         {
           role: "system",
@@ -193,7 +198,7 @@ function deepSeekRequestOptions(env, context, question, stream) {
         { role: "user", content: question },
       ],
     }),
-    signal: AbortSignal.timeout(stream ? 60_000 : 40_000),
+    signal: stream ? undefined : AbortSignal.timeout(180_000),
   };
 }
 
@@ -223,7 +228,7 @@ export async function testAiConnection(env) {
     const body = JSON.parse(options.body);
     body.messages = [{ role: "user", content: prompt }];
     // 连通性测试只需短答，避免思考过程占满 128 个输出 token。
-    if (new URL(url).origin === "https://api.deepseek.com") body.thinking = { type: "disabled" };
+    if (isDeepSeek(env)) body.thinking = { type: "disabled" };
     body.max_tokens = 128;
     options.body = JSON.stringify(body);
   }
@@ -269,65 +274,115 @@ function streamBufferedText(answer) {
   return aiStreamResponse(stream, "paced");
 }
 
-/*
- * DeepSeek 使用 OpenAI 兼容的 SSE 格式：每行以 data: 开头，正文位于
- * choices[0].delta.content。此转换器只向浏览器输出最终回答文字，不暴露协议
- * 控制行或推理字段，并能正确处理一个 JSON 被拆到两个网络数据块的情况。
- */
-function streamOpenAiSse(upstream) {
+// 等待首包和后续数据时分别计时，持续传输的长回答不受总时长限制。
+async function streamDirectAnswer(env, context, question) {
+  const options = deepSeekRequestOptions(env, context, question, true);
+  const request = new AbortController();
+  options.signal = request.signal;
+  let timer;
+  function resetTimeout() {
+    clearTimeout(timer);
+    timer = setTimeout(() => request.abort(), 90_000);
+  }
+  resetTimeout();
+  try {
+    const base = (env.DEEPSEEK_API_BASE || "https://api.deepseek.com").replace(/\/$/, "");
+    const response = await fetchAiResponse(base + "/chat/completions", options, "AI 服务暂时不可用");
+    if (response.headers.get("Content-Type")?.includes("text/event-stream") && response.body) {
+      return streamOpenAiSse(response, resetTimeout, () => clearTimeout(timer));
+    }
+    // 部分兼容服务忽略 stream，改为一次性返回 JSON。
+    const result = await response.json();
+    clearTimeout(timer);
+    return streamBufferedText(directAnswer(result));
+  } catch (error) {
+    clearTimeout(timer);
+    if (request.signal.aborted) throw new HttpError(504, "模型响应超时，请稍后再试");
+    throw error;
+  }
+}
+
+function finishNotice(reason) {
+  if (reason === "length") return "\n\n[回答达到模型输出上限，内容未完。]";
+  if (reason === "content_filter") return "\n\n[模型服务因内容限制停止输出。]";
+  if (reason && reason !== "stop") return "\n\n[模型提前结束了回答。]";
+  return "";
+}
+
+function directAnswer(result) {
+  const choice = result.choices?.[0];
+  return (choice?.message?.content || "AI 暂时没有返回内容。") + finishNotice(choice?.finish_reason);
+}
+
+// 只转发正文。服务商异常、输出上限和缺失结束标记不能当作正常完成。
+function streamOpenAiSse(upstream, resetTimeout, stopTimeout) {
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
   const reader = upstream.body.getReader();
-  let buffer = "";
-  let emitted = false;
+  let cancelled = false;
 
   const stream = new ReadableStream({
     async start(controller) {
-      const consumeLine = (line) => {
-        const trimmed = line.trim();
-        if (!trimmed.startsWith("data:")) return false;
-        const data = trimmed.slice(5).trim();
-        if (data === "[DONE]") return true;
-        if (!data) return false;
-        try {
-          const event = JSON.parse(data);
-          const content = event.choices?.[0]?.delta?.content;
-          if (typeof content === "string" && content) {
-            emitted = true;
-            controller.enqueue(encoder.encode(content));
-          }
-        } catch (error) {
-          console.error("Ignored malformed AI stream event");
+      let buffer = "";
+      let emitted = false;
+      let finished = false;
+      let reason = "";
+      function consume(line) {
+        if (!line.startsWith("data:")) return;
+        const data = line.slice(5).trim();
+        if (!data) return;
+        if (data === "[DONE]") {
+          finished = true;
+          return;
         }
-        return false;
-      };
-
+        const event = JSON.parse(data);
+        if (event.error) throw new Error("AI upstream error");
+        const choice = event.choices?.[0];
+        if (choice?.finish_reason) reason = choice.finish_reason;
+        const content = choice?.delta?.content;
+        if (typeof content === "string" && content) {
+          emitted = true;
+          controller.enqueue(encoder.encode(content));
+        }
+      }
       try {
-        while (true) {
+        while (!finished && !cancelled) {
           const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split(/\r?\n/);
-          buffer = lines.pop() || "";
-          for (const line of lines) {
-            if (consumeLine(line)) {
-              await reader.cancel();
-              if (!emitted) controller.enqueue(encoder.encode("AI 暂时没有返回内容。"));
-              controller.close();
-              return;
-            }
+          if (cancelled) return;
+          buffer += decoder.decode(value, { stream: !done });
+          if (done) {
+            if (buffer) consume(buffer);
+            break;
           }
+          const lines = buffer.split(/\r?\n/);
+          buffer = lines.pop();
+          for (const line of lines) {
+            consume(line);
+            if (finished) break;
+          }
+          if (lines.some(line => line.startsWith("data:"))) resetTimeout();
         }
-        buffer += decoder.decode();
-        if (buffer) consumeLine(buffer);
-        if (!emitted) controller.enqueue(encoder.encode("AI 暂时没有返回内容。"));
-        controller.close();
-      } catch (error) {
-        console.error("AI stream interrupted", error);
-        controller.error(error);
+        if (!finished && !reason) throw new Error("Missing stream end");
+        const notice = finishNotice(reason);
+        if (notice || !emitted) controller.enqueue(encoder.encode(notice || "AI 暂时没有返回内容。"));
+      } catch {
+        if (!cancelled) {
+          console.error("AI upstream stream interrupted");
+          controller.enqueue(encoder.encode(emitted
+            ? "\n\n[回答中断，已保留收到的内容。]"
+            : "模型连接中断，请稍后重试。"));
+        }
+      } finally {
+        stopTimeout();
+        if (!cancelled) {
+          controller.close();
+          await reader.cancel().catch(() => {});
+        }
       }
     },
     cancel(reason) {
+      cancelled = true;
+      stopTimeout();
       return reader.cancel(reason);
     },
   });
@@ -345,6 +400,8 @@ export async function runSiteAgent(request, env, sessionUser) {
     const options = deepSeekRequestOptions(env, "", question, false);
     const payload = JSON.parse(options.body);
     payload.messages = [{ role: "system", content: AGENT_PLANNER_PROMPT }, { role: "user", content: question }];
+    if (isDeepSeek(env)) payload.thinking = { type: "disabled" };
+    options.signal = AbortSignal.timeout(40_000);
     payload.max_tokens = 300;
     payload.temperature = 0;
     options.body = JSON.stringify(payload);
@@ -377,7 +434,7 @@ export async function askAi(request, env, sessionUser) {
     const result = await fetchAiJson(`${(env.DEEPSEEK_API_BASE || "https://api.deepseek.com").replace(/\/$/, "")}/chat/completions`, {
       ...deepSeekRequestOptions(env, context, question, false),
     }, "AI 服务暂时不可用");
-    return { answer: result.choices?.[0]?.message?.content || "AI 暂时没有返回内容。" };
+    return { answer: directAnswer(result) };
   }
 
   const upstreamUrl = env.AI_UPSTREAM_URL || "https://qwen-ai.1598116329.workers.dev";
@@ -395,19 +452,7 @@ export async function askAi(request, env, sessionUser) {
 export async function askAiStream(request, env, sessionUser) {
   const { question, context } = await prepareAiRequest(request, env, sessionUser);
 
-  if (env.DEEPSEEK_API_KEY) {
-    const response = await fetchAiResponse(
-      `${(env.DEEPSEEK_API_BASE || "https://api.deepseek.com").replace(/\/$/, "")}/chat/completions`,
-      deepSeekRequestOptions(env, context, question, true),
-      "AI 服务暂时不可用",
-    );
-    const contentType = response.headers.get("Content-Type") || "";
-    if (contentType.includes("text/event-stream") && response.body) return streamOpenAiSse(response);
-
-    // 某些兼容代理会忽略 stream=true 并返回普通 JSON，仍以分块方式展示。
-    const result = await response.json();
-    return streamBufferedText(result.choices?.[0]?.message?.content || "AI 暂时没有返回内容。");
-  }
+  if (env.DEEPSEEK_API_KEY) return streamDirectAnswer(env, context, question);
 
   const upstreamUrl = env.AI_UPSTREAM_URL || "https://qwen-ai.1598116329.workers.dev";
   const result = await fetchAiJson(upstreamUrl, {

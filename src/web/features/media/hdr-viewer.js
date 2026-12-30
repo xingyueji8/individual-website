@@ -136,8 +136,22 @@
     }, { once: true });
   }
 
-  function highlightPhoto(signal) {
-    if (!document.documentElement?.hasAttribute("data-android-app")) return;
+  function highlightPhoto(dialog, signal) {
+    dialog.classList.add("viewing-hdr");
+    signal.addEventListener("abort", () => dialog.classList.remove("viewing-hdr"), { once: true });
+    const root = document.documentElement;
+    if (root.hasAttribute("data-harmony-app") && /XingYueJiHarmony\//.test(navigator.userAgent)) {
+      // 鸿蒙窗口亮度与网页标题分离，避免翻页、站内导航改标题时丢失状态。
+      function notify() {
+        const visible = !signal.aborted && dialog.open && !document.hidden;
+        window.prompt("xyj-harmony-hdr", visible ? "on" : "off");
+      }
+      document.addEventListener("visibilitychange", notify, { signal });
+      signal.addEventListener("abort", notify, { once: true });
+      notify();
+      return;
+    }
+    if (!root.hasAttribute("data-android-app")) return;
     const previous = document.title;
     document.title = "星月集 · HDR";
     signal.addEventListener("abort", () => {
@@ -159,7 +173,7 @@
     if (!info || signal.aborted || !dialog.open) return;
     if (info.live) installLivePhoto(dialog, url, prefix, info.live, signal);
     if (!info.format) return;
-    highlightPhoto(signal);
+    highlightPhoto(dialog, signal);
 
     const badge = document.createElement("span");
     badge.className = "hdr-mark";
@@ -182,9 +196,10 @@
       }
     }, { once: true });
 
-    // A gain-map preview already carries the highlights. Only upgrade legacy
-    // previews if the server has explicitly allowed this viewer the original.
-    if (!info.original || !high("photo") || navigator.connection?.saveData) return;
+    // 仅在有原图权限时升级画质，解码失败继续显示预览。
+    const native = document.documentElement.hasAttribute("data-harmony-app");
+    if (!info.original || navigator.connection?.saveData) return;
+    if (!high("photo") && !native) return;
     url.searchParams.delete("hdr");
     url.searchParams.delete("preview");
     try {

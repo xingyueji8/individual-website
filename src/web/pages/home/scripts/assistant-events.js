@@ -29,7 +29,9 @@
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ question }),
             });
-            answerBubble.textContent = result.answer || "AI 暂时没有返回内容。";
+            const writer = chatWriter(answerBubble);
+            writer.append(result.answer || "AI 暂时没有返回内容。");
+            await writer.finish();
             status.textContent = "";
           } catch (fallbackError) {
             answerBubble.textContent = `暂时无法回答：${fallbackError.message}`;
@@ -38,8 +40,7 @@
         }
       } finally {
         answerBubble.classList.remove("streaming");
-        await typesetAiBubble(answerBubble);
-        submit.disabled = false; input.focus();
+        submit.disabled = false;
       }
     });
 

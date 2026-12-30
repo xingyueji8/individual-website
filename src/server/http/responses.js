@@ -1,7 +1,7 @@
 /** 统一生成 HTTP 响应、安全响应头和接口错误。 */
 import { sha256 } from "../shared/crypto.js";
 
-export const APP_VERSION = "2.3.0.1";
+export const APP_VERSION = "2.3.0.2";
 
 export function matchesETag(request, etag) {
   return (request.headers.get("If-None-Match") || "").split(",").some((part) => {

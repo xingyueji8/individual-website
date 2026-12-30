@@ -1,3 +1,9 @@
+/* HDR 查看器整条渲染路径允许高光，暗化周边以免浅色界面抢亮度。 */
+dialog.viewing-hdr, dialog.viewing-hdr .image-stage, dialog.viewing-hdr .share-image-stage {
+  dynamic-range-limit: no-limit;
+  background: #050607 !important;
+}
+dialog.viewing-hdr::backdrop { background: rgb(0 0 0 / 94%) !important; }
 #image-preview, #share-image-preview, .video-playback-managed {
   dynamic-range-limit: no-limit;
 }

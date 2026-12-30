@@ -912,8 +912,9 @@
     const bubble = document.createElement("div");
     bubble.className = `bubble ${role}`;
     bubble.textContent = text;
+    const follow = role === "user" || target.scrollHeight - target.scrollTop - target.clientHeight <= 3;
     target.append(bubble);
-    scrollOutput(target);
+    if (follow) scrollOutput(target);
     updateDialogPosition();
     return bubble;
   }
@@ -1103,8 +1104,6 @@
           await streamAiAnswer(question, answer, requestController.signal);
         } finally {
           answer.classList.remove("streaming");
-          await typesetAiBubble(answer);
-          scrollOutput(target);
           updateDialogPosition();
         }
       }
