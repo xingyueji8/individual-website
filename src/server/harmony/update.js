@@ -1,15 +1,21 @@
 import { json } from "../http/responses.js";
-import envelope from "./ui-update.js";
+import initialUpdate from "./ui-update.js";
+import navigationUpdates from "./ui-nav-updates.js";
 
-const { base, revision } = JSON.parse(envelope.payload);
+// Each signed patch applies only to the assets in its original HAP.
+const updates = new Map();
+for (const envelope of [initialUpdate, ...navigationUpdates]) {
+  const { base, revision } = JSON.parse(envelope.payload);
+  updates.set(base, { revision, envelope });
+}
 
 export function harmonyUi(url) {
   const params = url.searchParams;
   const since = Number(params.get("since") || 0);
-  const available = Number(params.get("base")) === base &&
-    Number.isSafeInteger(since) && since >= 0 && since < revision;
+  const update = updates.get(Number(params.get("base")));
+  const available = update && Number.isSafeInteger(since) && since >= 0 && since < update.revision;
   const result = params.get("meta") === "1"
-    ? { revision: available ? revision : null }
-    : { update: available ? envelope : null };
+    ? { revision: available ? update.revision : null }
+    : { update: available ? update.envelope : null };
   return json(result, 200, { "Cache-Control": "no-store" });
 }
