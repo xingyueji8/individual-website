@@ -1,5 +1,6 @@
     /* ---------- 07. 普通用户账户状态、昵称和密码。 ---------- */
     function renderAccount() {
+      chatConversation.syncAccount();
       const user = state.auth.user;
       const studioLink = document.querySelector(".studio-link");
       if (studioLink) {

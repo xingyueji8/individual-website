@@ -157,7 +157,7 @@ try {
 
   const guestResponse = await request("/api/guest/enter", { cookie: "", method: "POST", body: { visitorId: "background-test-guest" } });
   const guest = guestResponse.headers.getSetCookie().find(value => value.startsWith("xyj_guest=")).split(";")[0];
-  await status(401, adminPath, { cookie: guest });
+  await status(403, adminPath, { cookie: guest });
   const bootstrap = await ok("/api/bootstrap", { cookie: guest });
   assert.equal(bootstrap.settings[ENTRY_BACKGROUND_SETTING], undefined, "selection metadata is admin-only");
   await ok("/api/admin/settings", { method: "PUT", body: { site_title: "Unrelated settings save" } });

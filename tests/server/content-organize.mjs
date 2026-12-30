@@ -74,7 +74,7 @@ try {
   assert.equal(await (await bucket.get(after.object_key)).text(), "ORIGINAL-ONE");
   await status(409, "/api/admin/media/batch-move", { method: "POST", body: { ids: [first.id, "missing"], sectionId: gallery.id, subsectionId: null } });
   assert.equal((await db.prepare("SELECT subsection_id FROM media WHERE id=?").bind(first.id).first()).subsection_id, child.id);
-  await status(401, "/api/admin/media/batch-move", { cookie: alice.cookie, method: "POST", body: { ids: [first.id], sectionId: gallery.id, subsectionId: null } });
+  await status(403, "/api/admin/media/batch-move", { cookie: alice.cookie, method: "POST", body: { ids: [first.id], sectionId: gallery.id, subsectionId: null } });
   const bobList = await ok("/api/bootstrap", { cookie: bob.cookie });
   assert.ok(!bobList.subsections.some(item => item.id === child.id)); assert.ok(!bobList.media.some(item => item.id === second.id));
   await status(404, `/media/${second.id}?preview=1`, { cookie: bob.cookie });
@@ -119,8 +119,9 @@ try {
   const locked = (await ok("/api/bootstrap", { cookie: alice.cookie })).media.find(item => item.id === first.id);
   assert.equal(locked.locked, true); assert.match(locked.previewUrl, /mosaic=1/); assert.equal(locked.downloadUrl, undefined);
   const mosaic = await request(locked.previewUrl, { cookie: alice.cookie }); assert.equal(mosaic.status, 200); assert.ok(!(await mosaic.text()).includes("ORIGINAL"));
-  await status(401, `/api/admin/media/${first.id}/source`, { cookie: alice.cookie });
-  const adminSource = await request(`/api/admin/media/${first.id}/source`, { cookie: `${admin}; ${guest}` });
+  await status(403, `/api/admin/media/${first.id}/source`, { cookie: alice.cookie });
+  await status(403, `/api/admin/media/${first.id}/source`, { cookie: `${admin}; ${guest}` });
+  const adminSource = await request(`/api/admin/media/${first.id}/source`, { cookie: admin });
   assert.equal(adminSource.status, 200); assert.equal(await adminSource.text(), "ORIGINAL-ONE");
   const mosaicForm = new FormData(); mosaicForm.append("mosaic", new File(["SAFE-MOSAIC"], "mosaic.webp", { type: "image/webp" }));
   const mosaicRequest = new Request(base + `/api/admin/media/${first.id}/mosaic`, { method: "POST", headers: { Cookie: admin, "User-Agent": "content-organize-test" }, body: mosaicForm });
@@ -288,5 +289,5 @@ assert.match(vm.runInContext('protectedMediaUrl("/media/photo?preview=1")', sand
 assert.equal(vm.runInContext('protectedMediaUrl("https://external.test/media/photo")', sandbox), "https://external.test/media/photo");
 vm.runInContext('contentViewGrants.get("media:photo").expiresAt=0', sandbox);
 assert.equal(vm.runInContext('contentGrantTokens()', sandbox), "");
-assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(Object.values(categoryLabels))', sandbox)), ["文章", "图片", "文件/视频"]);
+assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(Object.values(categoryLabels))', sandbox)), ["文章", "图片", "文件/视频", "作品记录"]);
 console.log("portfolio category / hierarchy / grant URL unit regression passed");

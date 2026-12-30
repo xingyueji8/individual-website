@@ -77,7 +77,7 @@ try {
     assert.match(body, /普通文字<span.*局部格式<\/span>普通结尾/);
     assert.doesNotMatch(body, /script|onclick|position/);
   }
-  assert.equal((await request("/api/admin/content-preview", { identity: guest, method: "POST", body: { bodyHtml: html } })).status, 401);
+  assert.equal((await request("/api/admin/content-preview", { identity: guest, method: "POST", body: { bodyHtml: html } })).status, 403);
   const attachmentPreview = await ok("/api/admin/content-preview", { method: "POST", body: { bodyHtml: '<div class="resource-embed is-selected" data-resource-type="asset" data-resource-id="fixture-attachment">附件</div>' } });
   assert.match(attachmentPreview.body_html, /class="resource-embed"/);
   assert.doesNotMatch(attachmentPreview.body_html, /is-selected/);

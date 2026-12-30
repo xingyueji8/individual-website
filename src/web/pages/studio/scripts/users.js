@@ -143,16 +143,69 @@ function contactLabel(type) {
   return { qq: "QQ", wechat: "微信", email: "邮箱", phone: "手机号", other: "其他" }[type] || "其他";
 }
 
-async function updateUserStatus(item, status) {
-  const reviewNote = prompt("审核备注（选填）", item.review_note || "");
-  if (reviewNote === null) return;
-  if (status === "disabled" && !confirm(`确定停用账号“${item.username}”并注销其全部会话吗？`)) return;
-  await api(`/api/admin/users/${item.id}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ status, reviewNote })
-  });
-  await Promise.all([loadUsers(), loadDashboard()]);
+function updateUserStatus(item, status) {
+  const actions = { approved: "批准账号", rejected: "拒绝申请", pending: "恢复为待审核", disabled: "停用账号" };
+  const previous = document.getElementById("user-review-dialog");
+  if (!actions[status] || previous?.open) return;
+  previous?.remove();
+  const dialog = document.createElement("dialog");
+  dialog.id = "user-review-dialog";
+  dialog.className = "resource-picker";
+  dialog.style.width = "min(92vw, 440px)";
+  dialog.setAttribute("aria-labelledby", "user-review-title");
+  dialog.innerHTML = `
+    <form class="resource-picker-inner">
+      <h3 id="user-review-title"></h3>
+      <p class="status"></p>
+      <label class="field">审核备注（选填）<textarea rows="3" maxlength="800"></textarea></label>
+      <p role="status" aria-live="polite"></p>
+      <div class="list-actions">
+        <button class="btn small ghost" type="button">取消</button>
+        <button class="btn small" type="submit"></button>
+      </div>
+    </form>`;
+  const form = dialog.querySelector("form");
+  const input = form.querySelector("textarea");
+  const cancel = form.querySelector('[type="button"]');
+  const confirm = form.querySelector('[type="submit"]');
+  const notice = form.querySelector("[role=status]");
+  form.querySelector("h3").textContent = actions[status] + " · @" + item.username;
+  form.querySelector("p").textContent = status === "disabled" ? "停用后将注销该账号的全部会话。" : item.nickname || "";
+  input.value = item.review_note || "";
+  confirm.textContent = "确认" + actions[status];
+  if (status === "disabled") confirm.classList.add("danger");
+  cancel.onclick = () => dialog.close();
+  dialog.addEventListener("cancel", event => { if (cancel.disabled) event.preventDefault(); });
+  dialog.addEventListener("close", () => dialog.remove(), { once: true });
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (confirm.disabled) return;
+    input.disabled = cancel.disabled = confirm.disabled = true;
+    notice.textContent = "正在提交…";
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    try {
+      const result = await api(`/api/admin/users/${item.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({ status, reviewNote: input.value.trim() })
+      });
+      if (result?.id !== item.id || result.status !== status) throw new Error("未收到审核结果，请刷新核对。");
+      Object.assign(item, result);
+    } catch (error) {
+      notice.textContent = error.name === "AbortError" ? "请求超时，请刷新用户列表核对审核状态。" : "提交失败：" + error.message;
+      input.disabled = cancel.disabled = confirm.disabled = false;
+      return;
+    } finally {
+      clearTimeout(timer);
+    }
+    dialog.close();
+    renderUsers();
+    loadDashboard().catch(error => console.warn("审核已保存，统计刷新失败", error));
+  };
+  document.body.append(dialog);
+  dialog.showModal();
 }
 
 async function saveUserAdminNote(item, input, control) {

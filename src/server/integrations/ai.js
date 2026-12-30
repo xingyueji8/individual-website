@@ -238,7 +238,7 @@ export async function testAiConnection(env) {
   if (typeof text !== "string" || !text.trim()) throw new HttpError(502, "未收到有效回复，请检查模型名称及额度");
 }
 
-function aiStreamResponse(body, mode) {
+function aiStreamResponse(body, mode, framed) {
   return new Response(body, {
     headers: {
       ...SECURITY_HEADERS,
@@ -246,6 +246,7 @@ function aiStreamResponse(body, mode) {
       "Cache-Control": "no-store, no-transform",
       "X-Xingyueji-Version": APP_VERSION,
       "X-AI-Stream-Mode": mode,
+      ...(framed ? { "X-AI-End": "nul" } : {}),
     },
   });
 }
@@ -255,13 +256,15 @@ function aiStreamResponse(body, mode) {
  * 这里把完整答案按少量字符分块推送。直接配置 DEEPSEEK_API_KEY 后则会走下方
  * OpenAI SSE 转换器，模型生成一个 token，浏览器就立即收到一个 token。
  */
-function streamBufferedText(answer) {
-  const characters = Array.from(answer || "AI 暂时没有返回内容。");
+function streamBufferedText(answer, framed) {
+  const text = answer || "AI 暂时没有返回内容。";
+  const characters = Array.from(framed ? text.replaceAll("\0", "") : text);
   const encoder = new TextEncoder();
   let offset = 0;
   const stream = new ReadableStream({
     async pull(controller) {
       if (offset >= characters.length) {
+        if (framed) controller.enqueue(Uint8Array.of(0));
         controller.close();
         return;
       }
@@ -271,11 +274,11 @@ function streamBufferedText(answer) {
       if (offset < characters.length) await new Promise((resolve) => setTimeout(resolve, 22));
     },
   });
-  return aiStreamResponse(stream, "paced");
+  return aiStreamResponse(stream, "paced", framed);
 }
 
 // 等待首包和后续数据时分别计时，持续传输的长回答不受总时长限制。
-async function streamDirectAnswer(env, context, question) {
+async function streamDirectAnswer(env, context, question, framed) {
   const options = deepSeekRequestOptions(env, context, question, true);
   const request = new AbortController();
   options.signal = request.signal;
@@ -289,12 +292,12 @@ async function streamDirectAnswer(env, context, question) {
     const base = (env.DEEPSEEK_API_BASE || "https://api.deepseek.com").replace(/\/$/, "");
     const response = await fetchAiResponse(base + "/chat/completions", options, "AI 服务暂时不可用");
     if (response.headers.get("Content-Type")?.includes("text/event-stream") && response.body) {
-      return streamOpenAiSse(response, resetTimeout, () => clearTimeout(timer));
+      return streamOpenAiSse(response, resetTimeout, () => clearTimeout(timer), framed);
     }
     // 部分兼容服务忽略 stream，改为一次性返回 JSON。
     const result = await response.json();
     clearTimeout(timer);
-    return streamBufferedText(directAnswer(result));
+    return streamBufferedText(directAnswer(result), framed);
   } catch (error) {
     clearTimeout(timer);
     if (request.signal.aborted) throw new HttpError(504, "模型响应超时，请稍后再试");
@@ -315,7 +318,7 @@ function directAnswer(result) {
 }
 
 // 只转发正文。服务商异常、输出上限和缺失结束标记不能当作正常完成。
-function streamOpenAiSse(upstream, resetTimeout, stopTimeout) {
+function streamOpenAiSse(upstream, resetTimeout, stopTimeout, framed) {
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
   const reader = upstream.body.getReader();
@@ -338,11 +341,14 @@ function streamOpenAiSse(upstream, resetTimeout, stopTimeout) {
         const event = JSON.parse(data);
         if (event.error) throw new Error("AI upstream error");
         const choice = event.choices?.[0];
-        if (choice?.finish_reason) reason = choice.finish_reason;
+        if (choice?.finish_reason) {
+          reason = choice.finish_reason;
+          finished = true;
+        }
         const content = choice?.delta?.content;
         if (typeof content === "string" && content) {
           emitted = true;
-          controller.enqueue(encoder.encode(content));
+          controller.enqueue(encoder.encode(framed ? content.replaceAll("\0", "") : content));
         }
       }
       try {
@@ -375,8 +381,10 @@ function streamOpenAiSse(upstream, resetTimeout, stopTimeout) {
       } finally {
         stopTimeout();
         if (!cancelled) {
+          // 新客户端通过显式结束帧解锁输入，兼容不及时报告 EOF 的 WebView。
+          if (framed) controller.enqueue(Uint8Array.of(0));
           controller.close();
-          await reader.cancel().catch(() => {});
+          reader.cancel().catch(() => {});
         }
       }
     },
@@ -386,7 +394,7 @@ function streamOpenAiSse(upstream, resetTimeout, stopTimeout) {
       return reader.cancel(reason);
     },
   });
-  return aiStreamResponse(stream, "live");
+  return aiStreamResponse(stream, "live", framed);
 }
 
 export async function runSiteAgent(request, env, sessionUser) {
@@ -450,9 +458,10 @@ export async function askAi(request, env, sessionUser) {
 }
 
 export async function askAiStream(request, env, sessionUser) {
+  const framed = request.headers.get("X-AI-End") === "nul";
   const { question, context } = await prepareAiRequest(request, env, sessionUser);
 
-  if (env.DEEPSEEK_API_KEY) return streamDirectAnswer(env, context, question);
+  if (env.DEEPSEEK_API_KEY) return streamDirectAnswer(env, context, question, framed);
 
   const upstreamUrl = env.AI_UPSTREAM_URL || "https://qwen-ai.1598116329.workers.dev";
   const result = await fetchAiJson(upstreamUrl, {
@@ -464,5 +473,5 @@ export async function askAiStream(request, env, sessionUser) {
     signal: AbortSignal.timeout(40_000),
   }, "AI 服务暂时不可用");
   const answer = result.output?.choices?.[0]?.message?.content || result.answer || "AI 暂时没有返回内容。";
-  return streamBufferedText(answer);
+  return streamBufferedText(answer, framed);
 }

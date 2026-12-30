@@ -1065,6 +1065,9 @@
   }
 
   async function submit(sourceInput = mainInput) {
+    if (sourceInput === mainInput && typeof chatConversation !== "undefined") {
+      return chatConversation.submit(renderResources);
+    }
     if (busy || confirmBusy) return;
     if (!approved()) { try { showAuthLock("ai"); } catch {} return; }
     const fromPet = sourceInput === petInput;
@@ -1199,5 +1202,5 @@
   });
 
   /* AI sidebar navigation remains under the site's original section router. */
-  window.SiteAgent = { open, close: closeAgent, submit };
+  window.SiteAgent = { open, close: closeAgent, submit, clearChatResources: () => revokePending(mainMessages) };
 })();

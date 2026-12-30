@@ -36,7 +36,7 @@
       introNode.textContent = intro;
       introNode.hidden = !intro;
       renderUsageGuide(settings.usage_guide);
-      document.getElementById("site-version").textContent = `网站版本 v${settings.site_version || "2.3.0.2"}`;
+      document.getElementById("site-version").textContent = `网站版本 v${settings.site_version || "2.3.0.3"}`;
 
       const validAboutSections = ["intro", "school", "learning", "contact"];
       const visibleAboutSections = new Set(Array.isArray(settings.about_visible_sections)
